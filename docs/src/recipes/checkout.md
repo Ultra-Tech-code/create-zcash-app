@@ -140,6 +140,8 @@ CHECKOUT RECIPE COMPLETED SUCCESSFULLY
    - Overpayment refunds, underpayment expiration/sweeping, or automated reconciliation after `NEEDS_REVIEW`.
    - Zero-confirmation mempool acceptance, Sapling or transparent payments (`detectIncoming` compact scan checks Orchard/Ironwood actions), or exchange-rate quoting.
 
+7. **Live reorg evidence ([`packages/core/tests/logs/recipe_checkout_reorg.log`](https://github.com/Ultra-Tech-code/create-zcash-app/blob/main/packages/core/tests/logs/recipe_checkout_reorg.log))**: On a fresh NU7 `lightwalletd` regtest (`scripts/checkout_reorg_live.mjs`), invalidating the payment block (`113`) via Zebra `invalidateblock` caused `checkOrder()` to move the `PAID` order to `NEEDS_REVIEW`, and calling `reconsiderblock` restored the block in `lightwalletd` / `detectIncoming` while keeping the order in `NEEDS_REVIEW` (`checkout-service.mjs` lines 203–206 hold `NEEDS_REVIEW` terminal until manual reconciliation). What was not tested: competing-branch reorgs that re-mine the payment at a different height, deep multi-block reorgs, mainnet/testnet reorgs, or automated recovery out of `NEEDS_REVIEW`.
+
 ---
 
 ## 5. Key Takeaways
