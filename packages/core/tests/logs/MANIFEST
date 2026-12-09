@@ -147,3 +147,4 @@ eb2cca0077f951e49a44a6e31708c7cf5f52e2e123e9974a109bb8d45c5b0086  verify_bump_al
 cb74708ade35ad7c6ecae101e5e93b2e067ae7957e85439c7d332ba19b7b936f  trial_zaino_zebra730.log  |  bash scripts/trial_zebra730.sh zaino
 aa110bbd75afcaea7a2b57368d22f07b179421fe1dd523066b967bf25e1d1c83  trial_full_zebra730.log  |  bash scripts/trial_zebra730.sh full
 1729f3f5c6a562934bf5d1eb4c2d12f1809b0fe73dcec57a5ae65be0b27ee0bc  verify_zebra7.3.0.log  |  bash scripts/verify.sh
+54eb064c46925144e1bd861ebf75402814beb9fe5e00963cce6f9fd2c1461b5d  verify_next_and_eos.log  |  bash scripts/verify.sh

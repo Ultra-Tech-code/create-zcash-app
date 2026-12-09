@@ -6,6 +6,7 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ### Changed
 - **Zebra 7.3.0 Pin**: Pinned official `zfnd/zebra:7.3.0` (digest `sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) across all three regtest devnet stacks (`lightwalletd`, `zaino`, `full`) and scaffolder compose templates.
+- **Next.js 16.4.5 Security Upgrade**: Upgraded `next` (and `eslint-config-next`) from `16.4.2` to `16.4.5` in `@zcash-app/dashboard` and the `create-zcash-app` template (`packages/cli/template/package.json.tmpl`) to resolve November 2026 Next.js security advisories (`<=16.4.4`) and `SecurityFatalError` during `next build`.
 
 ## [0.1.0-alpha.6] - 2026-11-18
 
