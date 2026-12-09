@@ -10,5 +10,6 @@
 - **Upgrading from alpha.4 or earlier requires wipe.** Regtest ports, volumes, and network metadata changed in alpha.5. Upgraders must run `zcash-dev regtest wipe --yes` and delete old SQLite wallet databases before starting new stacks.
 - **Unexplained note count match in coexistence run.** Zallet and the SDK both report exactly 110 unspent notes during coexistence runs. The exact set match across pools remains unexplained without captured per-note transaction dumps. (see zaino_zallet_coexistence.log)
 - **No recorded live mainnet read-only checks.** Live read-only queries against mainnet nodes have not yet been recorded in test logs. Mainnet branch ID (`0x37a5165b`) and transaction expiry rules are unit-tested; live recordings cover testnet and regtest only.
+- **Custom wallet persistence layer unreviewed independently.** `@zcash-app/core` uses a custom `rusqlite` schema, scanner, shard store, and pending-spend reservation layer over `zcash_client_backend` and `shardtree` rather than `zcash_client_sqlite`, and has not yet undergone an independent security review. (see `docs/dev/wallet-layer.md`)
 
 For detailed diagnostic traces, consensus citations, and historical spike notes, see `docs/dev/known-issues-evidence.md`.
