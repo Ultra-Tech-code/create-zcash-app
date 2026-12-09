@@ -1,0 +1,40 @@
+[package]
+name = "wallet-sqlite-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+name = "wallet_sqlite_spike"
+path = "src/lib.rs"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "wallet-sqlite-spike"
+path = "src/main.rs"
+
+[dependencies]
+bip0039 = { version = "0.12", features = ["all-languages"] }
+bls12_381 = "0.9"
+hex = "0.4"
+incrementalmerkletree = "0.9"
+jubjub = "0.11"
+nonempty = "0.11"
+orchard = "0.16.0"
+pczt = "0.10"
+prost = "0.14"
+rand = "0.10"
+rand_core = "0.10"
+rusqlite = { version = "0.37", features = ["bundled"] }
+sapling = { package = "sapling-crypto", version = "0.9" }
+shardtree = "0.8"
+zcash_address = "0.14.0"
+zcash_client_backend = { version = "0.25.0", features = ["orchard", "pczt"] }
+zcash_client_sqlite = { version = "0.23.0", features = ["multicore", "orchard", "serde", "transparent-inputs"] }
+zcash_keys = { version = "0.17.0", features = ["orchard", "sapling", "transparent-inputs"] }
+zcash_primitives = "0.31.0"
+zcash_protocol = { version = "0.11.0", features = ["local-consensus"] }
+zip32 = "0.3"
+zip321 = "0.10"
