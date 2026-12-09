@@ -156,3 +156,4 @@ b769b5d36609601ae5e2bd4e5e99339d2f4d465a44763ca7c9788dfa1fc1594d  verify_checkou
 87043f5cdc1bd0f8ba04a25d6f9f0c58696ab00d36ef0dc9a5a4569a6ae58e4f  trial_lightwalletd_lwd063.log  |  bash scripts/trial_lwd063.sh lightwalletd 2>&1 | tee packages/core/tests/logs/trial_lightwalletd_lwd063.log
 bf5497c7f505067baa91bcb30c14e49a2b81326c602cd93f00eeb06e53068e19  trial_full_lwd063.log  |  bash scripts/trial_lwd063.sh full 2>&1 | tee packages/core/tests/logs/trial_full_lwd063.log
 82253501d03a8eae52795881ef00c86c827471a5ac53e1681c7444bede6de81f  verify_lwd063.log  |  bash scripts/verify.sh
+50c4e5e3830942ff71823f771c9f1a45a45d1d0d637dc54df377f6d17348a1f0  verify_alpha7_prep.log  |  bash scripts/verify.sh
