@@ -4,10 +4,17 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-09
+
 ### Changed
 - **Lightwalletd v0.6.3 Pin**: Upgraded `electriccoinco/lightwalletd` from `v0.6.2` to `v0.6.3` (`electriccoinco/lightwalletd:v0.6.3@sha256:40d72a159150e152e099f888c154077273babb21ade60b2281ab932b7d2c752e`) across the regtest stacks using Lightwalletd (`lightwalletd` and `full`), picking up `GHSA-fhv5-hm8v-q7fw`, `GHSA-jjjw-r66r-mjgf`, and `--max-concurrent-stream-rpcs` (default 400).
 - **Zebra 7.3.0 Pin**: Pinned official `zfnd/zebra:7.3.0` (digest `sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) across all three regtest devnet stacks (`lightwalletd`, `zaino`, `full`) and scaffolder compose templates.
 - **Next.js 16.4.5 Security Upgrade**: Upgraded `next` (and `eslint-config-next`) from `16.4.2` to `16.4.5` in `@zcash-app/dashboard` and the `create-zcash-app` template (`packages/cli/template/package.json.tmpl`) to resolve November 2026 Next.js security advisories (`<=16.4.4`) and `SecurityFatalError` during `next build`.
+
+### Known Issues
+- **Production Dependency Audit (`npm audit --omit=dev` / `pnpm audit --prod`)**: `pnpm audit --prod` across the workspace and `npm audit --omit=dev` against resolved temporary lockfiles for `@zcash-app/dashboard` and `packages/cli/template/package.json.tmpl` production dependencies report 0 vulnerabilities (`next@16.4.5`, `react@19.3.0`, `react-dom@19.3.0`); Next.js advisories affecting `<=16.4.4` do not apply to `16.4.5`. (Direct `npm audit --omit=dev` in `packages/dashboard` without a lockfile fails with `ENOLOCK` because the monorepo uses `pnpm-lock.yaml`.)
+- **Zebra 7.3.0 End-of-Support Scope**: Zebra `7.3.0` is a regtest pin only; its mainnet end-of-support halt does not apply on regtest (`ZcashFoundation/zebra` v7.3.0 `zebrad/src/components/sync/end_of_support.rs` gates both `start()` and `end_of_support_height()` on `network == Network::Mainnet`).
+- **Custom Wallet Layer**: `@zcash-app/core` uses a custom `rusqlite` persistence layer over `zcash_client_backend` and `shardtree` that has not yet undergone an independent security review (see [docs/dev/wallet-layer.md](docs/dev/wallet-layer.md)).
 
 ## [0.1.0-alpha.6] - 2026-11-18
 
