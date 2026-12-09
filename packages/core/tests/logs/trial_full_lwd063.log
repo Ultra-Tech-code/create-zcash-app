@@ -1,0 +1,620 @@
+=== TRIAL: full Stack with Default lightwalletd v0.6.3 Pin ===
+Date: 2026-12-09 14:04:04 UTC
+Platform: Darwin arm64
+
+--- 1. Stopping Other Stacks & Wiping full Stack (Fresh Chain) ---
+
+🛑 LIGHTWALLETD regtest containers stopped.
+
+
+🛑 ZAINO regtest containers stopped.
+
+
+⚠️  WARNING: You are about to permanently destroy the regtest cluster data:
+   - Project Name:   zcash-regtest-full
+   - Docker Volumes: zcash-regtest-full_zebra-data, zcash-regtest-full_zallet-data
+   - Services:       zebra, lightwalletd, zallet
+   - Chain State:    All mined blocks, commitment trees, transactions, and spent nullifiers
+   - Accounts:       All local test accounts and note balances will be wiped to genesis
+
+
+=== 🧹 Wiping Regtest Blockchain in /Users/0xblackadam/Downloads/zcash_scafolder/packages/dev/docker/stacks/full ===
+
+ Volume zcash-regtest-full_zebra-data Removing 
+ Volume zcash-regtest-full_zallet-data Removing 
+ Volume zcash-regtest-full_zallet-data Removed 
+ Volume zcash-regtest-full_zebra-data Removed 
+
+=== 🛠️  Reinitializing fresh FULL chain via regtest-init.sh ===
+
+==> Cleaning up previous containers and volumes...
+==> Starting Zebra 7.3.0 in NU7 regtest mode...
+ Network zcash-regtest-full_default Creating 
+ Network zcash-regtest-full_default Creating 
+ Volume zcash-regtest-full_zebra-data Creating 
+ Volume zcash-regtest-full_zebra-data Creating 
+ Volume zcash-regtest-full_zebra-data Created 
+ Volume zcash-regtest-full_zebra-data Created 
+ Network zcash-regtest-full_default Created 
+ Network zcash-regtest-full_default Created 
+ Container zcash-regtest-full-zebra-1 Creating 
+ Container zcash-regtest-full-zebra-1 Created 
+ Container zcash-regtest-full-zebra-1 Starting 
+ Container zcash-regtest-full-zebra-1 Started 
+==> Waiting for Zebra RPC on port 39232...
+   Zebra not ready yet, retrying...
+   Zebra is ready.
+==> Mining 2 initial blocks to activate NU7 at height 2...
+   Blocks mined. NU7 is now active.
+==> Initializing Zallet encryption identity and keystore...
+ Container zcash-regtest-full-zebra-1 Running 
+ Volume zcash-regtest-full_zallet-data Creating 
+ Volume zcash-regtest-full_zallet-data Creating 
+ Volume zcash-regtest-full_zallet-data Created 
+ Volume zcash-regtest-full_zallet-data Created 
+ Container zcash-regtest-full-zebra-1 Waiting 
+ Container zcash-regtest-full-zebra-1 Healthy 
+ Container zcash-regtest-full-zallet-run-dffff645b326 Creating 
+ Container zcash-regtest-full-zallet-run-dffff645b326 Created 
+[2m2026-12-09T14:04:11.327060Z[0m [32m INFO[0m [2mzallet_core::commands[0m[2m:[0m Loading configuration [3mconfig[0m[2m=[0m/etc/zallet/zallet.toml
+Encryption identity written to /data/identity.txt
+Public key: age1jedzgu24zpymj7f8lwl4up8e5f4fcmrqg4yknue4r63mzgy7q48qdlg2ll
+ Container zcash-regtest-full-zebra-1 Running 
+ Container zcash-regtest-full-zebra-1 Waiting 
+ Container zcash-regtest-full-zebra-1 Healthy 
+ Container zcash-regtest-full-zallet-run-cf2e520c83be Creating 
+ Container zcash-regtest-full-zallet-run-cf2e520c83be Created 
+[2m2026-12-09T14:04:11.588739Z[0m [32m INFO[0m [2mzallet_core::commands[0m[2m:[0m Loading configuration [3mconfig[0m[2m=[0m/etc/zallet/zallet.toml
+[2m2026-12-09T14:04:11.589526Z[0m [32m INFO[0m [2mzallet_core::components::database[0m[2m:[0m Creating empty database
+[2m2026-12-09T14:04:11.593470Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Migrating everything
+[2m2026-12-09T14:04:11.593583Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration bc4f5e57-d600-4b6c-990f-b3538f0bfce1 (Initialize the wallet database.)
+[2m2026-12-09T14:04:11.598154Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration be57ef3b-388e-42ea-97e2-678dafcf9754 (Add support for unified full viewing keys)
+[2m2026-12-09T14:04:11.601860Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 0ddbe561-8259-4212-9ab7-66fdc4a74e1d (Adds an identifier for the account that received an internal note to the sent_notes table)
+[2m2026-12-09T14:04:11.605660Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration a2e0ed2e-8852-475e-b0a4-f154b15b9dbe (Add support for receiving transparent UTXOs.)
+[2m2026-12-09T14:04:11.607552Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration d956978c-9c87-4d6e-815d-fb8f088d094c (Adds the addresses table for tracking diversified UAs)
+[2m2026-12-09T14:04:11.610055Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 761884d6-30d8-44ef-b204-0b82551c4ca1 (Adds an identifier for the account that received a UTXO to the utxos table)
+[2m2026-12-09T14:04:11.612112Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 282fad2e-8372-4ca0-8bed-71821320909f (Add transaction summary views & add fee information to transactions.)
+[2m2026-12-09T14:04:11.615328Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 2aa4d24f-51aa-4a4c-8d9b-e5b8a762865f (Fix transaction views to correctly handle double-entry accounting for change.)
+[2m2026-12-09T14:04:11.618393Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration bdcdcedc-7b29-4f1c-8307-35f937f0d32a (Rename `received_notes` to `sapling_received_notes` and make the `nf` column nullable.)
+[2m2026-12-09T14:04:11.621265Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 7da6489d-e835-4657-8be5-f512bcce6cbf (Add support for receiving storage of note commitment tree data using the `shardtree` crate.)
+[2m2026-12-09T14:04:11.626080Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 3a6487f7-e068-42bb-9d12-6bb8dbe6da00 (Add support for storage of Orchard note commitment tree data using the `shardtree` crate.)
+[2m2026-12-09T14:04:11.634019Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration ee89ed2b-c1c2-421e-9e98-c1e3e54a7fc2 (Add decryption key scope to persisted information about received notes.)
+[2m2026-12-09T14:04:11.636920Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration eeec0d0d-fee0-4231-8c68-5f3a7c7c2245 (Adds a birthday height for each account.)
+[2m2026-12-09T14:04:11.639928Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration fa934bdc-97b6-4980-8a83-b2cb1ac465fd (Adds a view that returns the un-scanned ranges associated with each sapling note commitment tree shard.)
+[2m2026-12-09T14:04:11.642333Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration c5bf7f71-2297-41ff-89e1-75e07c4e8838 (Adds views and data required to produce accurate wallet summaries.)
+[2m2026-12-09T14:04:11.644727Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 7029b904-6557-4aa1-9da5-6904b65d2ba5 (This migration reads the wallet's raw transaction data and updates the `sent_notes` table to
+        ensure that memo entries are consistent with the decrypted transaction's outputs. The empty
+        memo is now consistently represented as a single `0xf6` byte.)
+[2m2026-12-09T14:04:11.646265Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration aa0a4168-b41b-44c5-a47d-c4c66603cfab (Updates transaction history views to fix potential errors in transparent history.)
+[2m2026-12-09T14:04:11.647914Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration b3e21434-286f-41f3-8d71-44cce968ab2b (Updates v_tx_outputs to remove use of `true` and `false` constants for legacy SQLite version support.)
+[2m2026-12-09T14:04:11.651283Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration b8fe5112-4365-473c-8b42-2b07c0f0adaf (Updates v_transactions to include spent UTXOs.)
+[2m2026-12-09T14:04:11.653881Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration dba47c86-13b5-4601-94b2-0cde0abe1e45 (Fixes a bug in v_transactions that was omitting value from identically-valued notes.)
+[2m2026-12-09T14:04:11.656903Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 6d02ec76-8720-4cc6-b646-c4e2ce69221c (Replaces the `account` column in the `accounts` table with columns to support all kinds of
+         account and key types.)
+[2m2026-12-09T14:04:11.665213Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 51d7a273-aa19-4109-9325-80e4a5545048 (Add support for storage of Orchard received notes.)
+[2m2026-12-09T14:04:11.669575Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 3a2562b3-f174-46a1-aa8c-1d122ca2e884 (Updates transparent UTXO handling to be similar to that for shielded notes, and adds spent_note_count and is_shielding to v_transactions.)
+[2m2026-12-09T14:04:11.674529Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 0e1d4274-1f8e-44e2-909d-689a4bc2967b (Record ephemeral addresses for each account.)
+[2m2026-12-09T14:04:11.676665Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 604349c7-5ce5-4768-bea6-12d106ccda93 (Ensures that the wallet's default address contains an Orchard receiver.)
+[2m2026-12-09T14:04:11.679419Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 07610aac-b0e3-4ba8-aaa6-cda606f0fd7b (Track which accounts have associated spending keys.)
+[2m2026-12-09T14:04:11.681763Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration e2d71ac5-6a44-4c6b-a9a0-6d0a79d355f1 (Adds a lookup table for nullifiers we've observed on-chain that we haven't confirmed are not ours.)
+[2m2026-12-09T14:04:11.684291Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration fec02b61-3988-4b4f-9699-98977fac9e7f (Adds tables for tracking transactions to be downloaded for transparent output and/or memo retrieval.)
+[2m2026-12-09T14:04:11.686173Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 156d8c8f-2173-4b59-89b6-75697d5a2103 (Modifies definitions to avoid keywords that may not be available in older SQLite versions.)
+[2m2026-12-09T14:04:11.687634Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration cccc623f-3243-43c7-b884-ceef25149e04 (Adds a UUID for each account.)
+[2m2026-12-09T14:04:11.692487Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 7f2fd1b3-1872-4b90-88ba-7d02b470090f (Adds total_spent and total_received columns to the v_transactions view.)
+[2m2026-12-09T14:04:11.694226Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 9fa43ce0-a387-45d1-be03-57a3edc76d01 (Truncates away bad note commitment tree state for users whose wallets were broken by bad reorg handling.)
+[2m2026-12-09T14:04:11.697073Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 6d36656d-533b-4b65-ae91-dcb95c4ad289 (Sets the `is_change` flag on output notes received by an internal key when input value was provided from the account corresponding to that key.)
+[2m2026-12-09T14:04:11.698358Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration c41dfc0e-e870-4859-be47-d2f572f5ca73 (Add support for general transparent gap limit handling, unifying the `addresses` and `ephemeral_addresses` tables.)
+[2m2026-12-09T14:04:11.705492Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 702cf97b-8395-4edc-b584-5c9f87f0ef35 (Ensures the existence of transparent addresses in the range 0..<default_address_idx>)
+[2m2026-12-09T14:04:11.707503Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration b951587c-34fd-4f02-a313-05ff7adb6268 (Fixes the `transparent_received_outputs` table schema to not depend on feature flags)
+[2m2026-12-09T14:04:11.710681Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 254d4f20-f0f6-4635-80ed-9d52c536d5df (Adds support for storing key material required for zcashd wallet import.)
+[2m2026-12-09T14:04:11.717696Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 54733173-5f3c-4870-831e-a48a4a93b1d7 (Fixes a possible data inconsistency how v_transactions.expired_unmined is computed.)
+[2m2026-12-09T14:04:11.719346Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 50fd092d-97b9-44cf-ade9-86b526e4cd50 (Updates v_received_output_spends to include the account ID.)
+[2m2026-12-09T14:04:11.720837Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration ab1be47e-dbfd-439a-876a-55a7e4a0ea0b (Adds minimum observation height to transaction records.)
+[2m2026-12-09T14:04:11.725010Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 4e68277f-6269-467e-9437-f3853cc4a41f (Adds support for marking transactions as explicitly trusted.)
+[2m2026-12-09T14:04:11.729314Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 9ffe82d4-3bf5-459a-9a21-7affd9e88e95 (Adds expiration to transaction enhancement requests)
+[2m2026-12-09T14:04:11.731602Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 894574e0-663e-401a-8426-820b1f75149a (Updates v_tx_outputs to include addresses & diversifier indices.)
+[2m2026-12-09T14:04:11.733919Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 07770bfd-c549-4069-9e05-822458f81cc4 (Adds `ON DELETE CASCADE` to foreign keys to support account deletion.)
+[2m2026-12-09T14:04:11.754530Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 944f8a1e-bdfa-4d52-90ca-663dee8efc62 (Relaxes the addresses table constraint to allow standalone P2SH addresses.)
+[2m2026-12-09T14:04:11.758289Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 93278b0f-77fe-473c-b88e-7f285da38dd3 (Replaces FVK item cache columns with IVK item cache columns for collision detection.)
+[2m2026-12-09T14:04:11.763145Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 47c0e9c2-2eda-4b9c-be15-63c636c0e1c7 (Adds an index on transparent_received_outputs.value_zat for value-bounded selection.)
+[2m2026-12-09T14:04:11.764507Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 1f5420e3-f8a0-4afd-a9e5-e20fc6fae271 (Add support for storage of Ironwood note commitment tree data using the `shardtree` crate.)
+[2m2026-12-09T14:04:11.767576Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 64925567-65ae-495e-b6cf-d5f56e99e422 (Adds witness_stabilized flag to received notes for durable spendability.)
+[2m2026-12-09T14:04:11.771703Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 2aa44e8e-e8a7-4760-8de4-501956c969ac (Adds a note_version column to the orchard_received_notes table.)
+[2m2026-12-09T14:04:11.773933Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration dc0d6c91-b3db-429e-9a7b-d671cc19656e (Adds tables for storage of received Ironwood notes.)
+[2m2026-12-09T14:04:11.776383Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration cc104d0d-54d6-4e07-9404-202676561d94 (Sets the `is_change` flag on Ironwood output notes received by an internal key when input value was provided from the account corresponding to that key.)
+[2m2026-12-09T14:04:11.777636Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration dab89587-cd05-43b0-a5b5-8cb64a702791 (Adds Ironwood received notes to the address-use view.)
+[2m2026-12-09T14:04:11.779106Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration b72f8199-a8a2-4a07-9dbd-18ea49d8a17d (Adds a lookup table from transparent outpoints spent on-chain to the transaction locators of the transactions that spent them.)
+[2m2026-12-09T14:04:11.781662Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 62032f4a-88b5-454d-a591-10f3d4c4d2b7 (Adds tables for tracking explicitly-retained shardtree checkpoints.)
+[2m2026-12-09T14:04:11.784293Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration a1d4a28c-7582-4457-b0f4-d3f297b62a71 (Adds lock_expiry_height and lock_owner columns to received note tables for note locking.)
+[2m2026-12-09T14:04:11.790157Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration d7ab0ab2-1487-4cb7-ba74-72ece5fdba2f (Separates transaction enhancement from status observation and removes redundant status requests.)
+[2m2026-12-09T14:04:11.794684Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 97ac36a9-196f-4dd9-993d-722bde95bebc (Adds missing key scope information to the received-output and transaction-output views.)
+[2m2026-12-09T14:04:11.797299Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration a6ef40c7-050a-43c6-a4e2-2f034168c979 (Adds Ironwood received notes to the received-output and spend views.)
+[2m2026-12-09T14:04:11.799072Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 856ecde7-c670-47c1-9345-b80ba5b12c4f (Reports transparent outputs in v_tx_outputs at their transparent receiver address.)
+[2m2026-12-09T14:04:11.801595Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration c9c8eb79-846a-4403-b400-d7bc263765b9 (Emits the documented diversifier_index_be column from v_tx_outputs.)
+[2m2026-12-09T14:04:11.803680Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 835d61e1-5b88-4f44-92b3-746fb9173360 (Adds the `pool_crossing_value` classification column to v_transactions.)
+[2m2026-12-09T14:04:11.807051Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 0a35a9e4-6c1d-4f7a-9c02-51b8de4f7c33 (Adds a column recording each transaction's ZIP 318 classification.)
+[2m2026-12-09T14:04:11.809649Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 6f2b1c84-9a3d-4e50-b7c6-2d9f1a4e83b7 (Exposes each transaction's ZIP 318 classification through v_transactions.)
+[2m2026-12-09T14:04:11.811921Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 7b2f6a41-9c3d-4e58-8a17-2f6b9d0c4e11 (Adds tables for storage of an in-progress Orchard -> Ironwood pool migration.)
+[2m2026-12-09T14:04:11.813930Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 1ab3caf9-ef1e-482c-93a3-a3f1080038df (Adds the anchor_bucket_interval column to orchard_ironwood_migrations where missing.)
+[2m2026-12-09T14:04:11.816744Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration d334a9fa-b9dc-46bd-9b31-1fba6aa47f55 (Renames the pool-migration transfer ordinal from tx_id to transfer_id, adds the unsatisfiable_at, unsatisfiable_kind, and broadcast_failure_at columns to orchard_ironwood_migration_transactions and the replan_threshold column to orchard_ironwood_migrations, and caches each transaction's real-spend nullifiers in the orchard_ironwood_migration_spend_nullifiers table.)
+[2m2026-12-09T14:04:11.844488Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration da66771b-b901-40a0-9ed8-50fa3150a5d1 (Adds uuid and committed_height to pool-migration records, and scopes their per-account uniqueness to the pending row.)
+[2m2026-12-09T14:04:11.848456Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 20091091-c736-4d1a-bd99-7adb16842951 (Removes wallet-side transaction records for never-broadcast transactions of terminal pool migrations.)
+[2m2026-12-09T14:04:11.850931Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 62ccc269-f988-4bb2-8958-2cbaaa44dea3 (Stores pool-migration transaction ids as raw bytes rather than hex text.)
+[2m2026-12-09T14:04:11.854962Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 1060fd09-1dc8-4208-b368-295d297eb045 (Adds views exposing scheduled pool-migration transactions.)
+[2m2026-12-09T14:04:11.858264Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration a7cd7bfd-2a92-4a7b-ba98-20d61893b260 (Stops v_transactions from multiplying a sending account's totals by its recipient count.)
+[2m2026-12-09T14:04:11.860827Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 3d4f12d6-3da9-4ace-ac65-a0dd0a7adc32 (Adds a UNIQUE index on addresses.cached_transparent_receiver_address.)
+[2m2026-12-09T14:04:11.862240Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration c9a2c15c-5142-44f9-9485-13a6a87829f1 (Relaxes the addresses table constraint to allow standalone transparent addresses imported without key material.)
+[2m2026-12-09T14:04:11.867122Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration 3eb2409c-6b54-476e-aebc-8f769aa8950f (Restores the transparent receiver to stored unified addresses that omit it.)
+[2m2026-12-09T14:04:11.868521Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration a2b3f7ed-b2ec-4b92-a390-3f9bed3f0324 (Initializes the Zallet top-level extension tables.)
+[2m2026-12-09T14:04:11.869783Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration adfd5ac7-927f-4288-9cca-55520c4b45d1 (Initializes the Zallet keystore database.)
+[2m2026-12-09T14:04:11.872536Z[0m [32m INFO[0m [2mschemerz[0m[2m:[0m Applying migration f22680bc-a601-466f-b0d2-9328fe7c7298 (Tracks whether each mnemonic phrase's backup has been confirmed.)
+==> Importing Account 0 mnemonic into Zallet keystore...
+==> Starting zallet and lightwalletd services...
+ Container zcash-regtest-full-zebra-1 Running 
+ Container zcash-regtest-full-zallet-1 Creating 
+ Container zcash-regtest-full-lightwalletd-1 Creating 
+ Container zcash-regtest-full-lightwalletd-1 Created 
+ Container zcash-regtest-full-zallet-1 Created 
+ Container zcash-regtest-full-zebra-1 Waiting 
+ Container zcash-regtest-full-zebra-1 Healthy 
+ Container zcash-regtest-full-zallet-1 Starting 
+ Container zcash-regtest-full-lightwalletd-1 Starting 
+ Container zcash-regtest-full-zallet-1 Started 
+ Container zcash-regtest-full-lightwalletd-1 Started 
+==> Waiting for lightwalletd on port 39067...
+   lightwalletd is reachable.
+==> Waiting for zallet on port 8182...
+   zallet is reachable (seedfp: zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg).
+   Registered Account 0 in Zallet.
+==> Tier 3 (Full) Regtest stack initialized successfully.
+⏳ Waiting for Zebra RPC on port 39232...
+Mining 110 blocks for fresh regtest chain...
+✅ Fresh FULL regtest chain created with tip height 110!
+
+
+--- 2. Running Container Status & Versions ---
+zcash-regtest-full-zallet-1 zodlinc/zallet 127.0.0.1:8182->28232/tcp
+zcash-regtest-full-lightwalletd-1 electriccoinco/lightwalletd:v0.6.3 127.0.0.1:39067->9067/tcp, 127.0.0.1:39068->9068/tcp
+zcash-regtest-full-zebra-1 zfnd/zebra:7.3.0 127.0.0.1:8230->8230/tcp, 127.0.0.1:38080->8080/tcp, 127.0.0.1:39232->18232/tcp
+
+Zebra binary version inside running container:
+zebrad 7.3.0+git.9dbdddd
+lightwalletd binary version:
+lightwalletd version:  v0.6.3
+from commit:  becbf995922d54a778ca360bfc3c743677679ab1
+on:  2026-11-25
+by:  root
+
+--- 3. Zebra RPC getinfo & getblockchaininfo + Indexer GetLightdInfo ---
+{"jsonrpc":"2.0","id":"getinfo","result":{"version":7030000,"build":"v7.3.0+git.9dbdddd","subversion":"/Zebra:7.3.0/","protocolversion":170190,"blocks":112,"connections":0,"difficulty":1.0,"testnet":true,"paytxfee":0.0,"relayfee":1e-6,"errors":"Failed to add Orchard output: Cannot create Orchard transactions without an Orchard anchor, or before NU5 activation","errorstimestamp":1796825047}}
+{"jsonrpc":"2.0","id":"getblockchaininfo","result":{"chain":"test","blocks":112,"headers":112,"difficulty":1.0,"verificationprogress":1.0,"chainwork":0,"pruned":false,"size_on_disk":0,"commitments":0,"bestblockhash":"b4a46733b5556eee6571f013fbef3943b17ba004f72bca30babd14b3ce7a84b0","estimatedheight":20005572,"chainSupply":{"chainValue":237.49999963,"chainValueZat":23749999963,"monitored":true},"valuePools":[{"id":"transparent","chainValue":0.0,"chainValueZat":0,"monitored":false},{"id":"sprout","chainValue":0.0,"chainValueZat":0,"monitored":false},{"id":"sapling","chainValue":6.25,"chainValueZat":625000000,"monitored":true},{"id":"orchard","chainValue":0.0,"chainValueZat":0,"monitored":false},{"id":"lockbox","chainValue":0.0,"chainValueZat":0,"monitored":false},{"id":"ironwood","chainValue":231.24999963,"chainValueZat":23124999963,"monitored":true}],"nsmValueBalance":{"id":"nsm","chainValue":0.0,"chainValueZat":0,"monitored":true},"upgrades":{"5ba81b19":{"name":"Overwinter","activationheight":1,"status":"active"},"76b809bb":{"name":"Sapling","activationheight":1,"status":"active"},"2bb40e60":{"name":"Blossom","activationheight":1,"status":"active"},"f5b9230b":{"name":"Heartwood","activationheight":1,"status":"active"},"e9ff75a6":{"name":"Canopy","activationheight":1,"status":"active"},"c2d6d0b4":{"name":"NU5","activationheight":2,"status":"active"},"c8e71055":{"name":"NU6","activationheight":2,"status":"active"},"4dec4df0":{"name":"NU6.1","activationheight":2,"status":"active"},"5437f330":{"name":"NU6.2","activationheight":2,"status":"active"},"37a5165b":{"name":"NU6.3","activationheight":2,"status":"active"},"77190ad9":{"name":"NU7","activationheight":2,"status":"active"}},"consensus":{"chaintip":"77190ad9","nextblock":"77190ad9"}}}
+
+✅ [PASS] Zebra getblockchaininfo confirms NU7 branch 0x77190ad9 active
+GetLightdInfo: {
+  "version": "v0.6.3",
+  "vendor": "ECC LightWalletD",
+  "taddrSupport": true,
+  "chainName": "test",
+  "saplingActivationHeight": "1",
+  "consensusBranchId": "77190ad9",
+  "blockHeight": "112",
+  "gitCommit": "becbf995922d54a778ca360bfc3c743677679ab1",
+  "branch": "",
+  "buildDate": "2026-11-25",
+  "buildUser": "root",
+  "estimatedHeight": "20005572",
+  "zcashdBuild": "v7.3.0+git.9dbdddd",
+  "zcashdSubversion": "/Zebra:7.3.0/",
+  "donationAddress": "",
+  "upgradeName": "",
+  "upgradeHeight": "0",
+  "lightwalletProtocolVersion": "v0.6.0"
+}
+✅ [PASS] GetLightdInfo (127.0.0.1:39067) serves v0.6.3 & NU7 consensusBranchId 77190ad9
+
+--- 4. Quickstart Flow: Scaffold & Account ---
+
+🚀 Scaffolding shielded Zcash app in /private/var/folders/wh/kvwbmx196cg2m2dc72f_cq6c0000gn/T/cza-trial-full-lwd063-XXXXXX.Le0dyYHNFP/my-shielded-app...
+
+🎉 Success! Created my-shielded-app at /private/var/folders/wh/kvwbmx196cg2m2dc72f_cq6c0000gn/T/cza-trial-full-lwd063-XXXXXX.Le0dyYHNFP/my-shielded-app
+   Configured Network: regtest (local)
+   Indexer Endpoint:   127.0.0.1:39067
+   Zebra RPC:          http://127.0.0.1:39232
+   Key Source:         generate
+   Package range:      @zcash-app/sdk@^0.1.0-alpha.6, zcash-dev@^0.1.0-alpha.6
+   Files written:      13
+
+Next steps:
+   cd my-shielded-app
+   pnpm install
+   pnpm dev
+
+Scaffolded docker-compose.yml zebra & lightwalletd image lines:
+    image: zfnd/zebra:7.3.0
+    image: electriccoinco/lightwalletd:latest
+
+--- 5. Configured Account Address & Initial Balance ---
+
+--- Configured Account Address ---
+Network:          regtest
+Account Index:    0
+Unified Address:  uregtest1n98cnqe2s82geeng46w3e367d4y34ane9dukeaqzv7rsme0wyh0ypsndwwfq0usjjvzy4ug4cdxgy5cqghhwvzse9k6z8zmerwrsdklh68mcv92utkl9acrtg5g5zz2eal0033kcedfhftr9tjvy8vekacdvlpgyekyh5qsf6523tq4vcnpgk456hynvtwc8cg0fk5gdh673uafc54g
+Transparent:      tmXRUej4Nxifotwi2v32FJj1UZAaBSfqwRo
+
+Target Unified Address: uregtest1n98cnqe2s82geeng46w3e367d4y34ane9dukeaqzv7rsme0wyh0ypsndwwfq0usjjvzy4ug4cdxgy5cqghhwvzse9k6z8zmerwrsdklh68mcv92utkl9acrtg5g5zz2eal0033kcedfhftr9tjvy8vekacdvlpgyekyh5qsf6523tq4vcnpgk456hynvtwc8cg0fk5gdh673uafc54g
+Querying balance on regtest via 127.0.0.1:39067...
+
+--- Account Balance ---
+Network:     regtest
+Total:       0.00000000 ZEC (0 zatoshis)
+Ironwood:    0.00000000 ZEC
+Orchard:     0.00000000 ZEC
+Sapling:     0.00000000 ZEC
+Transparent: 0.00000000 ZEC
+Confirmed:   0.00000000 ZEC
+Pending:     0.00000000 ZEC
+
+
+--- 6. Fund Account (5.0 ZEC), Mine 1 Block & Balance Check ---
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 2 to target 112 (tip: 112, batch size: 1000, throttle: 50ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 112/112 (100.0%) | Req: 113 | Speed: 106.7 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(112):
+  Wallet Ironwood Root:  1c2540fb40f868a7c9d629a7c230444ca037e2b10dc38e04c98ff32c67874600
+  Remote ironwoodTree:   01bf86d5c38c32b28a6e27f4d39b688a42a54f56b043dbe1210885db0623ebb02b001f016963a77ea23db3e20dd77b37afed4521d93ef6e3fe58063471eae500e1c79104016171324ad808f7aeffa04a19d9ae7dde4d1e83e3b6437f59326ade604949d00d01d34debe1b5d6daf467783d1ffb4f1367003b11e637ad752ab209d95b4fea9c0000017c0f6bdd7deab0836737f70ad2b5fe30e0990c4bd3ee857613711deb44d76703018399a263981e2faa3f05d0d700eb1da3b5c01bbd12b43567e927a4671a90fd1800000000000000000000000000000000000000000000000000
+  Derived Remote Root:   1c2540fb40f868a7c9d629a7c230444ca037e2b10dc38e04c98ff32c67874600
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+
+✅ Funded successfully via FULL stack!
+Recipient: uregtest1n98cnqe2s82geeng46w3e367d4y34ane9dukeaqzv7rsme0wyh0ypsndwwfq0usjjvzy4ug4cdxgy5cqghhwvzse9k6z8zmerwrsdklh68mcv92utkl9acrtg5g5zz2eal0033kcedfhftr9tjvy8vekacdvlpgyekyh5qsf6523tq4vcnpgk456hynvtwc8cg0fk5gdh673uafc54g
+Amount:    5.0 ZEC (500000000 zatoshis)
+Txid:      8dc76eb9ee550e407ebe65b26a62ee01faa544ed38366f31cda67258e644fd65
+
+Mining 1 block(s) on FULL regtest stack...
+✅ Successfully mined 1 block(s) on Zebra.
+Querying balance on regtest via 127.0.0.1:39067...
+
+--- Account Balance ---
+Network:     regtest
+Total:       5.00000000 ZEC (500000000 zatoshis)
+Ironwood:    5.00000000 ZEC
+Orchard:     0.00000000 ZEC
+Sapling:     0.00000000 ZEC
+Transparent: 0.00000000 ZEC
+Confirmed:   5.00000000 ZEC
+Pending:     0.00000000 ZEC
+✅ [PASS] Account balance equals 5.00000000 ZEC after funding & mining
+
+--- 7. Send Dry Run & Broadcast (0.1 ZEC), Mine 1 Block & Balance Check ---
+
+=== Transaction Dry Run ===
+Network:   regtest
+Recipient: uregtest1n98cnqe2s82geeng46w3e367d4y34ane9dukeaqzv7rsme0wyh0ypsndwwfq0usjjvzy4ug4cdxgy5cqghhwvzse9k6z8zmerwrsdklh68mcv92utkl9acrtg5g5zz2eal0033kcedfhftr9tjvy8vekacdvlpgyekyh5qsf6523tq4vcnpgk456hynvtwc8cg0fk5gdh673uafc54g
+Amount:    0.1 ZEC (10000000 zatoshis)
+Fee:       0.00010000 ZEC (10000 zatoshis) [estimated (ZIP-317, 2 outputs assumed)]
+Endpoint:  127.0.0.1:39067
+Memo:      Trial full lwd v0.6.3
+Status:    DRY RUN ONLY — transaction was NOT broadcast.
+Pass --yes to sign and broadcast this transaction.
+
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 2 to target 113 (tip: 113, batch size: 1000, throttle: 50ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 113/113 (100.0%) | Req: 3 | Speed: 1513.5 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(113):
+  Wallet Ironwood Root:  a0c123ae77aa55710255d98c5b06eba6bcee660ba1ef4a29a00953a3a3472635
+  Remote ironwoodTree:   015c048dfbba5b03a51e3ef13dec10721fb976abcda016ac772a7ed9310b989f3d001f01b77a746d9634bbf8aaa3f66012cb2dbf8f969c60c5e14cc5eb2927ca7ae1b40b000001673e7a9ee72af520a4c0667e6fbd6800bddae46c7907e595e5b374e651e42221017c0f6bdd7deab0836737f70ad2b5fe30e0990c4bd3ee857613711deb44d76703018399a263981e2faa3f05d0d700eb1da3b5c01bbd12b43567e927a4671a90fd1800000000000000000000000000000000000000000000000000
+  Derived Remote Root:   a0c123ae77aa55710255d98c5b06eba6bcee660ba1ef4a29a00953a3a3472635
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+
+✅ Transaction broadcast successfully!
+Txid:      bc55986e65a33dc76ceee802454d65740cb3432b2a71e5c5161984f572f989da
+Fee:       0.00010000 ZEC (10000 zatoshis)
+Extracted Txid: bc55986e65a33dc76ceee802454d65740cb3432b2a71e5c5161984f572f989da
+Mining 1 block(s) on FULL regtest stack...
+✅ Successfully mined 1 block(s) on Zebra.
+Querying balance on regtest via 127.0.0.1:39067...
+
+--- Account Balance ---
+Network:     regtest
+Total:       4.99990000 ZEC (499990000 zatoshis)
+Ironwood:    4.99990000 ZEC
+Orchard:     0.00000000 ZEC
+Sapling:     0.00000000 ZEC
+Transparent: 0.00000000 ZEC
+Confirmed:   4.99990000 ZEC
+Pending:     0.00000000 ZEC
+✅ [PASS] Account balance equals 4.99990000 ZEC after self-send & mining
+
+--- 8. Display-Order TxID & Ironwood Anchor Tree Verification ---
+{"jsonrpc":"2.0","id":"check-tx","result":{"in_active_chain":true,"hex":"0600008098b684d8d90a197700000000ea00000000000000000222c3389cd2e0c8507818ad514535cbe0f2be3cabfd22a6afc039fb65c10ad2bda8605630a521e892b1899b9a52ab69b72d79c8a0045b94f947681eb2b245dc2154c56798d4fc03d7e5148c322b288e50f62f34d895860a38760ed187690af332e22937b0ddb197d1dae85104b0c7b09ae9137ce2b44d367e39351d0abac0aa115e471dc9b0c2ed850bb8cded1e9f722330dc668ed04b5b81202f182af9b8dabb80bb14a4f0dc3309ac31929a731d3c7e8c536df9f8f8fd63b6063fcfbd2e818b2d7adcd43be6d76406ab43036f77e9b499dcda53809a7b68b063a6e7653042a2620b1d6c6706ee5f628f6436ec1cf562ed35e93d0656e315f85fc529bd771244639a8edf4cc1f1d2e04d055d7c8401dd233f5ade0a32c7fa8777b8ecd18007c0f0f868229d432cce69ccb5bf773f7a06be4a657a657c940d53a163b66cb76e0b87446663c164f3af85a7adbd61197a8d30984b1a6da013749a8ceac61dfef4147c204e19ab3a1ebf8dba8a1ec0e335b41985882833d84901fffb64b34fcd8868e34bd6aca531d080aa0dd5d538e1bf07590f6688d6f7918047811c58db87623b70307f594b23f1eff22494bfbf20b8830e2e9207c53db65c53583fb9a0ca32edb22a574783a78b57a9691f6ed7a4703212734742ac84ebdc783f61e355920fbad062c75d8701aa55cbc05322e3069562a836552b4f18e0a7f63efa5332b95145c520774aded1e936bdbdec7eb7e861ac496d35451210a290d039b5b6789aaa6fc8ddc1a58cfa4f8f2a7edf02bccab75e773c801c522da377d20e9cfd782603f287082471d34f33adf33f5f6a8e0e2a255ced80f598b3f2d2c71d0b9bead5727aebd6574150cd94a069f36ba44267dfcbf88c6e7e1e1fdd7394f699f77aa00fe609ea2f6e988a2f869544df9cdf0189d0134ec707463252f3cd8b79e70d18e446f87b74728c3c6b4e5aa3c07053567218cd2a01912c43a9e92ad3c054895d8b142adc3b8251fee2754604441745aa97d9202d80f30355b00ef7c4de6a9be88f113ea7b19d6e8bb91e61ff3998bd4895e5b9f07517ee16045bdbaa0789c284213fa0fcb7f83fcc34de4a4b09e7fe21cedaefbf48dae5dd9b7844752fb7c81c50730087cbc8569994e58364d14f4b11714488f6db13f4ec9f8d30c434e886c9b219f5bd8ce9a7be19f39b23c3e63f6fcf7ea4f0a71c31942137a8555517579a511fecf1058a6619b6306b273e9aefa1407c6e06b206126a6360dfc6f8c61b3cf6d028e802a98c900c2e1c80ac9c23dda0c588e064aa61f00585c03770ec4eeb10784fc62170df8d73cfca38378555d516617e24bf172fee3bdd48bc137d11d6f28ecf5f32f7fd3c759b1d16d3d2b1a7c335eaf84d10f2a1f6e8d64ed57d054131c90e385e028a4da81c932cf36b7614d9310414d6dafa818ba8e4966b9a3ac8f0b3a7463a9cad0f6928eab86f147854c82880bab3d5aa68c87da4865746d282948c8406233421e47a4d2e18d61d80d35d023f7fca23cb9033731f99693ad111ce7743fe78d76845590a828ba7d70b837439e6e02aa8fc9f7b36826034567dfd80fb8e8192e9d487248b8128b198e45b86d80eb07d9fb809c832298b91815d4f8166fcac0e7888aeb7ade1540a1657b9cde8cc19ead76948e9c52016a5a30098ea33e217640cb1d0943f4114acee9e4489dfe17d35e0cc93f0fc2e81b17cd09314a67949182d4a7929b82776e9dc1b885dea119488e2ba6495ff672f46aa75505cf18434a5c646a0f6be07a93a36402a2c585b11cc08b88c581290e9a214b19bcc1af648c0eefede72bacf4fac4e99b65301fbbf889b6935c3ac201bc89800e0e2d30d6d9276aa772bec80e26f7109f0223eab98c726de8b1b9d935f7d7cebb3dad673a5e393857248c08e863a5f7345fa3855e7eabbaa3f4f3a441b3bc293b9043dbb633e6b11ce07a2f387b123266f8b69dde0d74854eacb95f738a10796cc16b215d03155a7cc2879474e1e9ee64cdafce21783c85a41b8fe5a1e4e299ecb492a45ab22356c4a7f4855684ac0f51d0d4e442a975afc0f42b9afaf1f3a88ea5275c2e9cbd7b556896841e38069d96b2f12f1063d0db4cf1730394dcff22262e9250cf652d57263b14c137b019b7d67f13f5c68eac8555db3bd3484d4a4b00d3c0fe52c1e2d19866eb28af5c9c07303624aff4c7c08c0682b6f2505e35d7071364f39fb768e87a16af09624ee3c4194f9b41e215205b698e63bfe088f3495920dd65cf4d3dbd51e3554c8b79dd555054423f7f5db8ef87a92ba5e9db23b3a78593b6be7e864e9e6c5d2071027000000000000a0c123ae77aa55710255d98c5b06eba6bcee660ba1ef4a29a00953a3a3472635fd601ce7704ffc26df8fe96661649a7d00d7e3c5c70cd6d46c46bbe7e09d031b209187847e72567a3e54ff764971ea5b5cd1bae31e8b2c059b55562aa19d838b92bfb262837a2341421beaaeaa6210756d5fb5534b2980ed1111927156e6e3211f5390f4786c1521ad37da949fdf8cdc7de75ce413a2df88835978d11f4d9668da1823c5db6a8b8ae6c71928d1e3b1c5982e0e7743d69723992f9359de450f7ebc8023c1d02aca16bc4e305754b75fdc2d273a959a858c71b8728ca46822ba2a232d28d54bf61917aaa41f87bef52f5f97debfc5bcbfb43c982930842eb741354935098627db0735472faf8b65cd514c2f2056a3935e722a3494b64ff83d14be6ee98542a505b34844c971e3eafd9c329ada2fdeed17c46b85aacc5328d089b5bec20512cf8a7814a8bc7c1ee81b8749a138b20a17df10baa16f27ff3de45199607431af84b4a1026a3c8727f6e6a3c254cdda5a0d811bf75899d6cdc1547b369752bc2b31c2cfeae90a7f82d48f1824657ca01c8c03340d6bc8ba4b6dfbc9a4213601cdb5f5c5b4c4fc85e67d7c677df6bda05cc06e0f257e0bd3a6b5799496f351b709c1618f463a97fdc038f6858a4d2c6165e070275d8f4d86564d122ace80bcb6364f49bb8a3d7e399697ff424eed67d425796b98605ec40f15789427d19489b2fcbe313c9a5ea3dbe9d9d351e838c7e3e04bbd518e7082d7a67f3435330dcf8d24a92f1bf748141224d8ac9700ad3d3a9164332a04bf4ed46ebecb61f4988d2d22dba5b4597eacfd741a9a7e7059e87414654df2f04fcef369d8fd11d1d660a83721fb738746c1c63b49d2e9e5298bbebe0be3863c7d236461e859daae65751bfe521f08678c67a8bdf253f429ef58c9608c6ee1ee7283dfc5f0e2088b51ad22d49f5f9c594b1c0d96d450d407ac56f28e6209e3c80aa3aff10f2867ea6b9b1524d8a658f5eb4556cc4a74602cfc7690679d1bba9f24ff1378c410ca6596e41617d9a1a17abe96ce1c6d7e33d2ff57c7e8c0b7ef2aefc19e307448dc3d4a11b730c4df8fa46cdc838c790a3cfd0d9bd36f4c9d5619837cd208687d41e64bb9ba24fab00e5195414fd87ef19d6a29d5f71d7b7887f3d8212c70ef905e2f0f3529424749f97d27c9a20749b3b6767154a918a28108d781e719758c3da8aa09fd97f9f29bfa65d38ebf274b535a4df36bbf9907d45196758e01f878e66373a544a66eaa320a09bb5a5fef7edc0f22e855272e50468b0601f3d25106c5cfb7872982af58d2730ae3f75731567c7084a79dbfa10f3ed945b5dcac21d42f3db408d01dcd936b3b3cb8f4fa9568cc8c79a364203cdb1c3c0ea88fb093bf5583f3eb4d083e43ac6f6c146faffe6a97d39ad6ecfecb3b3b09e6658f4beded798eb096071510bcb4abae3e03271b2adaf3c4b3cc6f371e6dd72273ba54268dd9c65fa3d88ba70aacd4a7d35a66cd8ce40625e50f792a20ca341969095ed8b961d893879b294ff072c4cce9a1f279835d261afd9ecb0c7206a6a885b14192ee176197b84780c35cbf731bdf1badc7304bfc506117bfb3ecdde91c61609a5de21421451b3201bc4852839789ad39cb3f786bbe1544e95e6565ac5bb473116a6a154ee46c3733aafc633c1501e9a114a1aff4eb5f3430ca5b0cd9d18a066d7d08294227c34794e67157ae6e0bfcf9be441f8125a15860d197e8d249e162755e6a99a2082e4508c5ef4b55c66d7cc7aaabd1d58fd0a90d3e3afd2c4ec4868c1eb9457c6a2e1a3b63910ff2e63c4c93a0d0df1f23b1d3808357361f82286b036844324c8fcd22365cde9138c8e3fcd0f4080bdfd9f7bf1a21232414197bfd8e2f3d236de1e14d806a05cc2dd2fa7d1bc5be48f8d79adaf944fe1789a1048d1a10b30a84e664f2947bdc2cd940927d48105335ebc2ef61dd6565401f985ee83661a967677aaf0a33f23cb2501ce594011fa56651a34a803f6346b1d98c88a64ea017eac6ca3611a22cff415449adbdf518a268e5b764d1fe02fe5665214c140ca9386301c1d5728cff65aa7424f1a481b6b8d543ef009cc95d519c7b68de2c74e05fcc355461f706f4fac3574e441c6ea10d0ce9adeb2c204d4eb20fdf9b56fcb4c76ee8c7240d8766bf041462fe6cca82dfcdc3b356a04836e825158811fdeb183fec7e5769f033d043ff08d308a507c9929e9c28e79098bb02e99f8287c0f5e0abd07b1a5dca8da8eaada2003a89f7045f037beb2dd687df8065e5f42a063087c2272ecac34a08fb78ebec3dfff6cfb6f3f2799db36d1783f4fc11cd47a03eb5d9f6032dab0a90ce5e3abd9fea023ba4174bd5faeff665b7f47fe156f3edf8e02f93080c4c451f66473fb5b65cdaebf0f400fc1c66e8bde5ebada61907c74cd3d84be40a32df253351639f9b24e4baef2746859f79080b1edcf587cdc00387ba8bd82f9f9522312b1816d2e337e1109a0be92fee3299cf00f944e930dd8671ba4f599dec68d6159599ac871018f644b96ef85f650a6dfad5b61b44abcc4df726c23b40dc4fc51a8da31bdb3f763b3d850f76948a8636df77ea3d0b3db5ffd9f1ca831315ea940f4f3c49103e1716afe093880fc3cf411d9c8ff0221062f4638e055071e9d1d8135f39483b319922eafb191030b45997f8a11975d2ff99e9328ed3c4fe29a90b09fa2cf34571ad847f3eda92a98c252b48ab60432f2a230198c3edfee2bfd9063ba1d9d6797f375bf45c9df2af43d82089c58080b345b21abcc49a1fde12eadd0077a31a15d69873052462a52e73561583e5e09c8b2ab87124c7f43b061a4904070332b050c067c5e226edee1c9910f6b18dd11efb1dbce92749bc12846bef640575c83bd2841dbb77db8ea3030e0a7785d1173953e5ed7480eab51a583e92683af80aef84556b31220db95fd8b9eeb6734d73309df041831b149e9ffc6f97b93b463dfc031a83fae4f3c3a2b53c2498471437681feb94312e0bb03eeae47b8803e22faa1c42458aa97ca2951ecba78c3724096f341faa695948f8e7461dec0b0d0f33b19ac8ea59c6e69e20123cdf083fc98738a82df57d1bb95cc3ae364a2700cdd3a434911c8547e05a3d2d8dc41f3979da37be23bda7d4ec3592b128ddfa04cbf8f8e461e9caa364b000d1e1685af5f9579f9efb9ed3edc68458431541b20efafc9c93a0160bb680c8ef110ea7446a135a323768ffaa27cb7b06a7c8684e33b3d0332b2a061c57ec027c3797b3bcf2b0763eab5865e375c4f6495453d9d22b1cb991ecb2a863dbb5d3055bb8126da2ebc44555de3c71594f585dcbb74abe0849b53adc782fabba5f18ad47d88ef2388228e47de739b48b8ed58e2f1ff0ee365a5742911af824e01884d62a561cb49a82dae98273a3c13bea90f8d75c428a0cb5c019a6e1a99fa85013d27a2cd6ab4bf43233a18d638a49f4763a411b5602242fda6e0f6fa948386659794f7c962d7c49fa89e771250ec7014d1e08a62c4625906ab5051c36baf4f0dd5c8707bf43cd0ffc3aea20a43a7eab952d98e259c61ad244205635d761922d48f5f46bdcfbed7cbbbe7c03cb126f72008099696f193d264efd4eaa66adb201c33fb5aa889ac663c654a64898053c838202a360228a031f6aa07a25c3492b3f5e5967df4a21dd7e3d8092c95a135fab351e7282410903d6b44e190afbb4a8fbd0055e6a90e2777b60127eaf44a151eb3146dd932d801554ff836e915c423b36fc6674b866a88b06299b08d6713a95aa9d41d8c4084e1b8b530c7b5e0d48b7c8419afa41b2127efece8b2e3d7e72d79b8d14d59ea9483a9c895ae8270acbde7bedcdc6ee16548f8d7f09e427094ac1c7b280db3b923f3184755512eea9825336913172666d78ee810ba0674690fa3721a06bdb90908c2eed9974de21a620aa96cfe8292063ca4d3e4d38020865ae8d872277cdea02f507d7957b73248193dfe002f24083ce99968e14fb275b6a085fb085456cffca5a33d398dd3e01ba0b932ee5e772f17e25e86291f04ce0f792852d0dc944add823016a11a4efd5dd83af9f55250a8ea2a028b1996ca22cecd179f3adfad9c0d01d04b3a3a82b01337986b925c0912f08b324ed35a080a024451c9b2ba05ab86ce1299602f63020c5a794d1f6eb7449eb6294cea9326e940d8ff2c5fe6de35057161921209cbef2f26a012e9a89176cffff3bb8859bc311ee55339b1e78c1c6a0d33f6eeca290724d2d59f53cc0b1b1405ad65b04be79344434ab2f2f882c4e5d9520d33922b434f06f366090e68fa6e9e56bc0ae362fd28e5866b8e655cc69b06b2335822cf876f13c5105f42b785a4ac0ec4d9baab00047c030388713cfaaa8d12e94484da719942afe8d3600ee303e82ce481eb70f2406899a86b503a9f92039196399d3e27dc71a7a854a8e043180d2b1f6c5680fa9a7222b2af45965328d881ee072e3a08a951dcf9bdad639994f963a7a511e976b3f4d88d1163962da6ed93d47ed963b6cd5835d84c2b9710a7f24f07b490bf395403acdb9bf8e52d008823d33d269da904c07cff0275646e45bb5ba4334ad3b4b0ce0fd66fa347316048421d1ea6e3430f9db1baca0e09640973708cf5ed1250720b20b711fdb23b3448d384806bc87752f2079fdfff9397fdfc726bbb02f9a31a5caabcf61ed2229778c2500923ef074bc8cdaf1d27566e3d291dbdf075e4f3bd82c4fcf09e8abf45de617a45127ec9bc08b36bbc372c5a3f13a5109b247f7f736bb50d09a2e1b394dff1961170f3966acfd3876ef467d722a8f7c8bcd10bb05b76ad39f740bdba1e1261bd5ad3354e95ce9b882a5e23f7a3f4cbe4a1f493adccf58e1ccc525257f140b2fb76f493e65648b2f775d2008cb060bf1257a12413e02bd4f77c2669cae06ed30c24702e7027d978acece4a6e5476064ac58d8d9ca7361ccf3fca825dfdbaf52757776d71335899da6bce00455dbaa16ce551692b180ccb141f06c674a0f9db0fd136a988c4c8ee4a7b7b7090ee22e8bcec2fdcf70fad941adf2da79206fc1a2f5f4e31cf87ce3364e7b6f0e0c43e9cf36de4025ac3c7e66686a1bd082cd22b03f3aedff6a92f2c67abf7435fe63a7e3092bb295fd142c686a9183010e74e2f1135c2dc9ac112607ad1496e39bfb3e8b522e69b70345dbed0b407e247ad6aad034269a55f602b425c40c79803592419d067fe5ff752f9925f25ff2d92b4d41c2b8e27b0ab82e51945ad7328ad5b546e2e2a7cc513bac1c73b738fc260f9df671d4fcb7aa74a86fd5b34ba3e136ce4e83204d53a5f5834f6d4daa5e840580b9c325cc9ae5636589c360aa10b7fbb586505cd1c5db313c694a7787b24afbfebfe34af4b0eabc27931d2ac2c27405bd85c2aee87bf6e913a338c8be28cd2061169215833f272bc38c719152aafd93d5a75cd117efcda4d36ce8a87504ca0755150352c385f172abcc05ead60aef49211f002d6b66a398cfe9481e61671a6a7029f13c4028a54e39f3d6099fa804dd744f44be433139d467bdf2844735cb685b51708c43e15b3aca87634d516bc2be9eee0db1b91c24ddcb9df6c0d97694e264d06161e6979aebab3f4534881e37f34c118c4249741878b2db2600a7d570d415ef639486ffb5d0bbd1e0a0b0f4d00c67bdeafd1f26cc5aae05365692b9b70b1c2e41cc35562b8cae41e8dc32c25456ba5b8aea24863d681795e92bf211b9092d74f0e5e291354cb9138e60c8975f1d42d6f68542449708be8189c05a479e545347328601cfdb051e36d30951dd75a3c947e776f25776893080efe8aa6417f508d2737e76df4e860e805c6be04bad877b91d6291b4fbb9929104e5fb547f01144bd408bfe57dd5dd9dfc6545e9ad48f6f1f1c8f9953696905f217e4960866dd93a0b0df7212a84a782675d6377ae678e38264077b5e643f0ab2dd6849a0e90cc3d623d61ae52699e3cc14e8f2a90c5abbc7ad277900fb99b53d059254dedfb10ec640efb5921fc3c0bf3aea8382cf0c53626a757f49c608d5e646d4241e29d38d6180921884c3364c6b68e60b8c9d688cb6a31e27958b0280cd5ec39c3fb60c81e3826ae3735662b3e1bfae925672b007532b0f832ee1119e40d6dc5985697332d152be2d5e6057bc2bcd3fefca106da65eb8a713165cbf50ddc35f7b5855ee15cac1119ea2421353df8539dd366847861391e1395ebb80889a9f1bbdfe5e8a71a7034865561a317dd32ff41bf1f047ba78fcbd80589140dcb2bcbdcd6bce13710ab2b8242180db49e3c4f35f921b81e5ca21311b534b04a72eca20882904d5a757201d6854e5ef7f1ddf64ac83a150b74494cf3d047fcf99b284bb7c3aa315e9b303451ec09d920a2f68ee7de7b22cfccd2fa61045341f377ea1fbc50bb3cb560c20da2abb77460c5f6eb22b2332b37627ea076fe94c646da17487f7f3afee77a443c361a83054f988536878c690c18c2b32217644f100632b7fccd176d31b606472daa8fc8c26efcad46d434c049f1eb973f602c054eccef096eb900b2caf0181c3fd6e4b4fb847bd4e2e7702d8c534946403eab0842e9bb5f09739646f3b95e832a5951a15b5d204631ab7ffba2bb9369cae830d8c026758234f9cfde891302250722bc5d168745e5ffe3c5e1a5dfb37323eac128083f2c994f648ed557ee6c1d34035e1f4dcad518f92b59b5b4935c9927c95d2b7b0bdc5a72a61bc53fd8162230db87afadffd87cfb0efd650d0826081b34d62bf15564bd52141e57fa3ea52a366a7a9799bd33230417b0b6dfef48732ffd8c9b46baac3d98d09a1cc0a821d83816370616c053df4972ff39ab32775b5e385e316ba7499ecae17c6926c6437d199ec9656085c154a0140c3ed2bec2b18d0e50d91fe9f85c51020078f3fa71fa07e072e799a0fdc5226580ad4bfc26d0b576e702ebf10e4d30bd5c6a51b152d3302948fa90a5e902aa066a69ec0958e29d71f0c85f73195871839fe0ba0c5cda0336bbf61f14a817f1d7b4cdd8cc6714b6aafc105d1392d273efba0dcfd6c1f3087089c3e1d99544a63c7829f713fc0bbbd7437a5fc76a32571c3470ba32dae820bb4d338d2a4a353241fa998aea22ae373936b5864a29295f284c942827196c0aa1078bf43b19788c25ce867fbfbe0bdf32125015ac9a9c9b408517b024e089374df6467b78c32a3f7a8b1d1a27a7db8824c7bf848ec3acaf173d2b78d3499926fd4a17fadee09c84d1390aeddbc59d604a7fad2fe006d1ce91f3a45d4a54a5119ef357196d0c855c1cadbfda2276db10cb224d6bd28b39ccf0f122e2cc11460ef5b2c70712418b8097fe7fb5ae950d8bb5fc79fdc80a6cc8da22cd36e5e41d01a9bdee5ea1770f0c6b0f0ed61812932c43e5243077133bad201d0f51dbbfa42ca2d4d0223e9dc6326975863f5e8e25f9b46ff7d5abd5703d8e4918f307ee1033a80fc7043dfba1acfec1c6b2a0386a19ed72bee3d48cf1a0bce05675508b8f17d0c77e3463d25c46555f17ed3a4cf8f16ec675e28f5a1362f3eba23e9cf1362384536165b3bfc40eb587e01acbc5961d03f84bcb024eecf5fb8ddd871aacc031333bdcaf4c105cb5b94192adfbb125efe1a9576ca195b411f248ec797d19193173441d7f68777e2640a080de6caafca32450c268a081ed08e593c088d25b2216d5d1c7e1adc2dd6eb22bead238a9a29ec343233cacf0a0eca288b4837e761e27ed4ef4edbb888851eb627557fa944e87bc0344a50cf7eb1c757f6c58dfe8130c2995dbefb9e6a38fac96d3eb0ef9b82e199c3ea1073daf0cbdaf4f042458d91ea921c976b23e0a392822c3da76497a48ae125404c3b9cf047c006f67aef86d3aa34723bc18be0e8466372a028731ee061e55d74f686486d3f77e2455555a412101100833901ea9bcf1951044e96361a9407776b835c095e8e2f82535e024661c000d6d49bf2431ae7af94f0e83a8516678a457711a15939851692093d3e6362d29d9776b039ad6d94bcc1989f57c321edb693450aecd403f7ead65ead872da3ba08f2e7e9f453c8650e0a5438e9c56b73d5796724c88bb16da6eb4285ace6133fb82da8ba97ffdd470b7b0c900e94cd685267173de37b8ee0bcc7236075d8a0a18b77699aebfcb763315f0d79f4c15fed32471f21b79f45aa2c63b2243fda21a302d1f83704eb9b9aa587f5527e5237c730c1b1b434388e590f49eb5e656ed25d0266bcf2e143bfb1c580ee8a0f5b79ec2d6d37054259e6734c3efa2901ec2112d04967533ccb809f1a8ca791fab06cce890528477bf5de859f893b75337ff0b021a70d98188fbb0c84a427f3e8974e5ce42bf824b5ebb1af08bca7931cf0a24b2a2b475da2e3f1d9ef3fec4b5b31f5bda46cf1704c121c06e3bcf2730840838deff33996fdafbfdcbc014da174609351b6b4030773ddad92c8108fe4fd7b53f1b9cf19dce0e2974e0d14465b7800af7ff6f3f86e1cf703a4cc52f00cb035f03f6aba607da5545d1e875aabe0fda1a785b75c946bbb4b1a2581b3d03dc828422e25dbe57fb31ba1c6c476172703557966ad574a59e9d1dffdf262a49249a860d0d33579e256124084ffd3ac118d72c2c5d47faec668920f15ba019bd38f6a50cdc879c96ca20639f7d3efc6b4813d82b889c72a3a8582e142a8cf82e0427ea10a8cf9568ec3295743c027e9a12dc7aa6a77911552766f5b2962c2ef79c7dc211131c7144eadb4004f464512668c9a25055545a027bfd1c9db31ceac0abd85f0eeb319a9f149cf4e91c2f845d42d540f2e5087c0c3553d597fed2354674fedb284f643e6c79212d8c87a7e1e47247533f170cf8beea6682426b85f70c36a8773d05695b5e64c9f5392df164723d0a03966ff916a80f40bd3546f42786d06cc904a100426f40fb67f8a7c2de3e7b0f2616bde19336ef2f34828d2e6ac4122914a0fea1beab2ed9fd8944d5ddee9b9b17ee608ca157f6f46feedda43edd4dce04279e9c56825123798842d7585b88c0ad2dac7f32ff9a05e3b2eca33b9635d0fa2bcda026a60c285853c025574ed4cad269e5bf3d65329ee1fb160cd9607bb79928cb79c732fe435392a343cd2e9790fbdd55c81674a0711f196aeaaa9696b6823a864ff82eafea60dfcc9f4d2b81fa062475e631fcc84683c047ca9902c402650e03d60407d960ad4f95b441a05ae885f40d8c2ee1442940d50f599d0196413e22a5d45eac4a0b0a10a1183b203bbaafb5f35bd71b8a99642d00b2d86a6f987f3f73c7dddf1fcd527b579e41b4ffaedbc7418b7e86570c52d9ba922d8f8f95aab0852ebc4c5c58f8342dd9be4ced53df54d7c360302163986b686eae93721b3d256cc3c7746660f1813ebeb9aaa7198cbc14c0329c63958a2f6680f857e9127207a1eab673eb2d02b38628b7c81d9bbad4628154229801af1f42fe6cea820bd82a996dbea36f06d5c26b5b88427ee93574bc457f0381ef9615b96b028328019b935eb6a60b832a323ceb5dcaee4d2459c3cc881e6ea2d9d55d61774c0eb929b00d86435e1ba0951bc2ee900732baece737b93f8699a2be58e679b5f963c66f4390f4d0ff311746d6a6e125f687266d91170aa07a0f1cf112fda8307480a0a91284c791e7d786850eb8f036fd9b4afc6a4e47e41ed7e060eec88271eebdbaf7acb9820ca275cca65fa14ab96476fa2ac21cde68423df912aca769634bf2b715f88dc3acaa0d85c72c17ad03e4d651c2cd9433b58024a32dde18ea7f2f9aebdc3e032063049ffe2449d38c55c867dfd9ca675380974ccaf01bcbcca25e08925115a7c712141fc7952513b28b5f71044e65481bdf1f4c755501a90006990e85416d9a0384eaec5cc26f9e71645bd0376ab4bf8b6fbc6ff172c64b673fd19c8711d23744c7305589b37a6cf6c840127fd8ee39840538eb68bd89bdbb6dfe8b331957aaa69b04cd511a7d6f54a86d179fece22d822c9bbbb5fe2a79b4230a485311878419f98ee6d0d7451aa292df9a3bb4b0e154a8d4d466e18e10aa7453ebd27c3d1ff34b21063fc93af365d63a84c39a5022917edd0d72799238a7504a6152fb6e3b8d5129c158637bbb7f622ecfab88a45a8a50b98698eb08b859bd80b1451d781770e6fc0ea65028632fccd3a4668c08b4608cdd0efdf37497bdf3b7da70957e2344a5b1f4eaca31093a26fca36049f710adf5394075932a93a7899f3d14405f87904a45096415e380d92a702860c8d27a733d93bf68d3b3be386cd65204aee71492bb05cab0fce6841188400e1272c06f813454caff05ef48939ac7d1e274e3164163baa07c018ba9ee3666ae4c59145c99bc7d5d297d6d2e637f9b5e7231d3239cc205d0130a3464c7eecdbcf49a4f091e3e3c599c66851cdd4ff97b15fd74111c9923d9c6d0eea349b3c05bf22d15304ffb01f45c1eb2d818f2e9cc6498ceb40694c50ae4b27d0e48eb91898340e5f16ecb54b876b8b31d901df62836a8a71689d894921cdd0639564dd08bae82dda5658e45f2c1ca362de96a1be74ecc6b1d2c91bd2a34faf842a0820f1ee89ba4a14004aa62a6b1cfe7ac8eea1168512b08","height":114,"confirmations":1,"vin":[],"vout":[],"vShieldedSpend":[],"vShieldedOutput":[],"vjoinsplit":[],"orchard":{"actions":[],"valueBalance":0.0,"valueBalanceZat":0},"ironwood":{"actions":[{"cv":"22c3389cd2e0c8507818ad514535cbe0f2be3cabfd22a6afc039fb65c10ad2bd","nullifier":"a8605630a521e892b1899b9a52ab69b72d79c8a0045b94f947681eb2b245dc21","rk":"54c56798d4fc03d7e5148c322b288e50f62f34d895860a38760ed187690af332","cmx":"e22937b0ddb197d1dae85104b0c7b09ae9137ce2b44d367e39351d0abac0aa11","ephemeralKey":"5e471dc9b0c2ed850bb8cded1e9f722330dc668ed04b5b81202f182af9b8dabb","encCiphertext":"80bb14a4f0dc3309ac31929a731d3c7e8c536df9f8f8fd63b6063fcfbd2e818b2d7adcd43be6d76406ab43036f77e9b499dcda53809a7b68b063a6e7653042a2620b1d6c6706ee5f628f6436ec1cf562ed35e93d0656e315f85fc529bd771244639a8edf4cc1f1d2e04d055d7c8401dd233f5ade0a32c7fa8777b8ecd18007c0f0f868229d432cce69ccb5bf773f7a06be4a657a657c940d53a163b66cb76e0b87446663c164f3af85a7adbd61197a8d30984b1a6da013749a8ceac61dfef4147c204e19ab3a1ebf8dba8a1ec0e335b41985882833d84901fffb64b34fcd8868e34bd6aca531d080aa0dd5d538e1bf07590f6688d6f7918047811c58db87623b70307f594b23f1eff22494bfbf20b8830e2e9207c53db65c53583fb9a0ca32edb22a574783a78b57a9691f6ed7a4703212734742ac84ebdc783f61e355920fbad062c75d8701aa55cbc05322e3069562a836552b4f18e0a7f63efa5332b95145c520774aded1e936bdbdec7eb7e861ac496d35451210a290d039b5b6789aaa6fc8ddc1a58cfa4f8f2a7edf02bccab75e773c801c522da377d20e9cfd782603f287082471d34f33adf33f5f6a8e0e2a255ced80f598b3f2d2c71d0b9bead5727aebd6574150cd94a069f36ba44267dfcbf88c6e7e1e1fdd7394f699f77aa00fe609ea2f6e988a2f869544df9cdf0189d0134ec707463252f3cd8b79e70d18e446f87b74728c3c6b4e5aa3c07053567218cd2a01912c43a9e92ad3c054895d8b142adc3b8251fee2754604441745aa97d9202d80f30355b00ef7c4de6a9be88f113ea7b19d","spendAuthSig":"4163baa07c018ba9ee3666ae4c59145c99bc7d5d297d6d2e637f9b5e7231d3239cc205d0130a3464c7eecdbcf49a4f091e3e3c599c66851cdd4ff97b15fd7411","outCiphertext":"6e8bb91e61ff3998bd4895e5b9f07517ee16045bdbaa0789c284213fa0fcb7f83fcc34de4a4b09e7fe21cedaefbf48dae5dd9b7844752fb7c81c50730087cbc8569994e58364d14f4b11714488f6db13"},{"cv":"f4ec9f8d30c434e886c9b219f5bd8ce9a7be19f39b23c3e63f6fcf7ea4f0a71c","nullifier":"31942137a8555517579a511fecf1058a6619b6306b273e9aefa1407c6e06b206","rk":"126a6360dfc6f8c61b3cf6d028e802a98c900c2e1c80ac9c23dda0c588e064aa","cmx":"61f00585c03770ec4eeb10784fc62170df8d73cfca38378555d516617e24bf17","ephemeralKey":"2fee3bdd48bc137d11d6f28ecf5f32f7fd3c759b1d16d3d2b1a7c335eaf84d10","encCiphertext":"f2a1f6e8d64ed57d054131c90e385e028a4da81c932cf36b7614d9310414d6dafa818ba8e4966b9a3ac8f0b3a7463a9cad0f6928eab86f147854c82880bab3d5aa68c87da4865746d282948c8406233421e47a4d2e18d61d80d35d023f7fca23cb9033731f99693ad111ce7743fe78d76845590a828ba7d70b837439e6e02aa8fc9f7b36826034567dfd80fb8e8192e9d487248b8128b198e45b86d80eb07d9fb809c832298b91815d4f8166fcac0e7888aeb7ade1540a1657b9cde8cc19ead76948e9c52016a5a30098ea33e217640cb1d0943f4114acee9e4489dfe17d35e0cc93f0fc2e81b17cd09314a67949182d4a7929b82776e9dc1b885dea119488e2ba6495ff672f46aa75505cf18434a5c646a0f6be07a93a36402a2c585b11cc08b88c581290e9a214b19bcc1af648c0eefede72bacf4fac4e99b65301fbbf889b6935c3ac201bc89800e0e2d30d6d9276aa772bec80e26f7109f0223eab98c726de8b1b9d935f7d7cebb3dad673a5e393857248c08e863a5f7345fa3855e7eabbaa3f4f3a441b3bc293b9043dbb633e6b11ce07a2f387b123266f8b69dde0d74854eacb95f738a10796cc16b215d03155a7cc2879474e1e9ee64cdafce21783c85a41b8fe5a1e4e299ecb492a45ab22356c4a7f4855684ac0f51d0d4e442a975afc0f42b9afaf1f3a88ea5275c2e9cbd7b556896841e38069d96b2f12f1063d0db4cf1730394dcff22262e9250cf652d57263b14c137b019b7d67f13f5c68eac8555db3bd3484d4a4b00d3c0fe52c1e2d19866eb28af5c9c07303624aff4c7c08c0682b6f","spendAuthSig":"1c9923d9c6d0eea349b3c05bf22d15304ffb01f45c1eb2d818f2e9cc6498ceb40694c50ae4b27d0e48eb91898340e5f16ecb54b876b8b31d901df62836a8a716","outCiphertext":"2505e35d7071364f39fb768e87a16af09624ee3c4194f9b41e215205b698e63bfe088f3495920dd65cf4d3dbd51e3554c8b79dd555054423f7f5db8ef87a92ba5e9db23b3a78593b6be7e864e9e6c5d2"}],"valueBalance":0.0001,"valueBalanceZat":10000,"flags":{"enableOutputs":true,"enableSpends":true},"anchor":"352647a3a35309a0294aefa10b66eebca6eb065b8cd955027155aa77ae23c1a0","proof":"e7704ffc26df8fe96661649a7d00d7e3c5c70cd6d46c46bbe7e09d031b209187847e72567a3e54ff764971ea5b5cd1bae31e8b2c059b55562aa19d838b92bfb262837a2341421beaaeaa6210756d5fb5534b2980ed1111927156e6e3211f5390f4786c1521ad37da949fdf8cdc7de75ce413a2df88835978d11f4d9668da1823c5db6a8b8ae6c71928d1e3b1c5982e0e7743d69723992f9359de450f7ebc8023c1d02aca16bc4e305754b75fdc2d273a959a858c71b8728ca46822ba2a232d28d54bf61917aaa41f87bef52f5f97debfc5bcbfb43c982930842eb741354935098627db0735472faf8b65cd514c2f2056a3935e722a3494b64ff83d14be6ee98542a505b34844c971e3eafd9c329ada2fdeed17c46b85aacc5328d089b5bec20512cf8a7814a8bc7c1ee81b8749a138b20a17df10baa16f27ff3de45199607431af84b4a1026a3c8727f6e6a3c254cdda5a0d811bf75899d6cdc1547b369752bc2b31c2cfeae90a7f82d48f1824657ca01c8c03340d6bc8ba4b6dfbc9a4213601cdb5f5c5b4c4fc85e67d7c677df6bda05cc06e0f257e0bd3a6b5799496f351b709c1618f463a97fdc038f6858a4d2c6165e070275d8f4d86564d122ace80bcb6364f49bb8a3d7e399697ff424eed67d425796b98605ec40f15789427d19489b2fcbe313c9a5ea3dbe9d9d351e838c7e3e04bbd518e7082d7a67f3435330dcf8d24a92f1bf748141224d8ac9700ad3d3a9164332a04bf4ed46ebecb61f4988d2d22dba5b4597eacfd741a9a7e7059e87414654df2f04fcef369d8fd11d1d660a83721fb738746c1c63b49d2e9e5298bbebe0be3863c7d236461e859daae65751bfe521f08678c67a8bdf253f429ef58c9608c6ee1ee7283dfc5f0e2088b51ad22d49f5f9c594b1c0d96d450d407ac56f28e6209e3c80aa3aff10f2867ea6b9b1524d8a658f5eb4556cc4a74602cfc7690679d1bba9f24ff1378c410ca6596e41617d9a1a17abe96ce1c6d7e33d2ff57c7e8c0b7ef2aefc19e307448dc3d4a11b730c4df8fa46cdc838c790a3cfd0d9bd36f4c9d5619837cd208687d41e64bb9ba24fab00e5195414fd87ef19d6a29d5f71d7b7887f3d8212c70ef905e2f0f3529424749f97d27c9a20749b3b6767154a918a28108d781e719758c3da8aa09fd97f9f29bfa65d38ebf274b535a4df36bbf9907d45196758e01f878e66373a544a66eaa320a09bb5a5fef7edc0f22e855272e50468b0601f3d25106c5cfb7872982af58d2730ae3f75731567c7084a79dbfa10f3ed945b5dcac21d42f3db408d01dcd936b3b3cb8f4fa9568cc8c79a364203cdb1c3c0ea88fb093bf5583f3eb4d083e43ac6f6c146faffe6a97d39ad6ecfecb3b3b09e6658f4beded798eb096071510bcb4abae3e03271b2adaf3c4b3cc6f371e6dd72273ba54268dd9c65fa3d88ba70aacd4a7d35a66cd8ce40625e50f792a20ca341969095ed8b961d893879b294ff072c4cce9a1f279835d261afd9ecb0c7206a6a885b14192ee176197b84780c35cbf731bdf1badc7304bfc506117bfb3ecdde91c61609a5de21421451b3201bc4852839789ad39cb3f786bbe1544e95e6565ac5bb473116a6a154ee46c3733aafc633c1501e9a114a1aff4eb5f3430ca5b0cd9d18a066d7d08294227c34794e67157ae6e0bfcf9be441f8125a15860d197e8d249e162755e6a99a2082e4508c5ef4b55c66d7cc7aaabd1d58fd0a90d3e3afd2c4ec4868c1eb9457c6a2e1a3b63910ff2e63c4c93a0d0df1f23b1d3808357361f82286b036844324c8fcd22365cde9138c8e3fcd0f4080bdfd9f7bf1a21232414197bfd8e2f3d236de1e14d806a05cc2dd2fa7d1bc5be48f8d79adaf944fe1789a1048d1a10b30a84e664f2947bdc2cd940927d48105335ebc2ef61dd6565401f985ee83661a967677aaf0a33f23cb2501ce594011fa56651a34a803f6346b1d98c88a64ea017eac6ca3611a22cff415449adbdf518a268e5b764d1fe02fe5665214c140ca9386301c1d5728cff65aa7424f1a481b6b8d543ef009cc95d519c7b68de2c74e05fcc355461f706f4fac3574e441c6ea10d0ce9adeb2c204d4eb20fdf9b56fcb4c76ee8c7240d8766bf041462fe6cca82dfcdc3b356a04836e825158811fdeb183fec7e5769f033d043ff08d308a507c9929e9c28e79098bb02e99f8287c0f5e0abd07b1a5dca8da8eaada2003a89f7045f037beb2dd687df8065e5f42a063087c2272ecac34a08fb78ebec3dfff6cfb6f3f2799db36d1783f4fc11cd47a03eb5d9f6032dab0a90ce5e3abd9fea023ba4174bd5faeff665b7f47fe156f3edf8e02f93080c4c451f66473fb5b65cdaebf0f400fc1c66e8bde5ebada61907c74cd3d84be40a32df253351639f9b24e4baef2746859f79080b1edcf587cdc00387ba8bd82f9f9522312b1816d2e337e1109a0be92fee3299cf00f944e930dd8671ba4f599dec68d6159599ac871018f644b96ef85f650a6dfad5b61b44abcc4df726c23b40dc4fc51a8da31bdb3f763b3d850f76948a8636df77ea3d0b3db5ffd9f1ca831315ea940f4f3c49103e1716afe093880fc3cf411d9c8ff0221062f4638e055071e9d1d8135f39483b319922eafb191030b45997f8a11975d2ff99e9328ed3c4fe29a90b09fa2cf34571ad847f3eda92a98c252b48ab60432f2a230198c3edfee2bfd9063ba1d9d6797f375bf45c9df2af43d82089c58080b345b21abcc49a1fde12eadd0077a31a15d69873052462a52e73561583e5e09c8b2ab87124c7f43b061a4904070332b050c067c5e226edee1c9910f6b18dd11efb1dbce92749bc12846bef640575c83bd2841dbb77db8ea3030e0a7785d1173953e5ed7480eab51a583e92683af80aef84556b31220db95fd8b9eeb6734d73309df041831b149e9ffc6f97b93b463dfc031a83fae4f3c3a2b53c2498471437681feb94312e0bb03eeae47b8803e22faa1c42458aa97ca2951ecba78c3724096f341faa695948f8e7461dec0b0d0f33b19ac8ea59c6e69e20123cdf083fc98738a82df57d1bb95cc3ae364a2700cdd3a434911c8547e05a3d2d8dc41f3979da37be23bda7d4ec3592b128ddfa04cbf8f8e461e9caa364b000d1e1685af5f9579f9efb9ed3edc68458431541b20efafc9c93a0160bb680c8ef110ea7446a135a323768ffaa27cb7b06a7c8684e33b3d0332b2a061c57ec027c3797b3bcf2b0763eab5865e375c4f6495453d9d22b1cb991ecb2a863dbb5d3055bb8126da2ebc44555de3c71594f585dcbb74abe0849b53adc782fabba5f18ad47d88ef2388228e47de739b48b8ed58e2f1ff0ee365a5742911af824e01884d62a561cb49a82dae98273a3c13bea90f8d75c428a0cb5c019a6e1a99fa85013d27a2cd6ab4bf43233a18d638a49f4763a411b5602242fda6e0f6fa948386659794f7c962d7c49fa89e771250ec7014d1e08a62c4625906ab5051c36baf4f0dd5c8707bf43cd0ffc3aea20a43a7eab952d98e259c61ad244205635d761922d48f5f46bdcfbed7cbbbe7c03cb126f72008099696f193d264efd4eaa66adb201c33fb5aa889ac663c654a64898053c838202a360228a031f6aa07a25c3492b3f5e5967df4a21dd7e3d8092c95a135fab351e7282410903d6b44e190afbb4a8fbd0055e6a90e2777b60127eaf44a151eb3146dd932d801554ff836e915c423b36fc6674b866a88b06299b08d6713a95aa9d41d8c4084e1b8b530c7b5e0d48b7c8419afa41b2127efece8b2e3d7e72d79b8d14d59ea9483a9c895ae8270acbde7bedcdc6ee16548f8d7f09e427094ac1c7b280db3b923f3184755512eea9825336913172666d78ee810ba0674690fa3721a06bdb90908c2eed9974de21a620aa96cfe8292063ca4d3e4d38020865ae8d872277cdea02f507d7957b73248193dfe002f24083ce99968e14fb275b6a085fb085456cffca5a33d398dd3e01ba0b932ee5e772f17e25e86291f04ce0f792852d0dc944add823016a11a4efd5dd83af9f55250a8ea2a028b1996ca22cecd179f3adfad9c0d01d04b3a3a82b01337986b925c0912f08b324ed35a080a024451c9b2ba05ab86ce1299602f63020c5a794d1f6eb7449eb6294cea9326e940d8ff2c5fe6de35057161921209cbef2f26a012e9a89176cffff3bb8859bc311ee55339b1e78c1c6a0d33f6eeca290724d2d59f53cc0b1b1405ad65b04be79344434ab2f2f882c4e5d9520d33922b434f06f366090e68fa6e9e56bc0ae362fd28e5866b8e655cc69b06b2335822cf876f13c5105f42b785a4ac0ec4d9baab00047c030388713cfaaa8d12e94484da719942afe8d3600ee303e82ce481eb70f2406899a86b503a9f92039196399d3e27dc71a7a854a8e043180d2b1f6c5680fa9a7222b2af45965328d881ee072e3a08a951dcf9bdad639994f963a7a511e976b3f4d88d1163962da6ed93d47ed963b6cd5835d84c2b9710a7f24f07b490bf395403acdb9bf8e52d008823d33d269da904c07cff0275646e45bb5ba4334ad3b4b0ce0fd66fa347316048421d1ea6e3430f9db1baca0e09640973708cf5ed1250720b20b711fdb23b3448d384806bc87752f2079fdfff9397fdfc726bbb02f9a31a5caabcf61ed2229778c2500923ef074bc8cdaf1d27566e3d291dbdf075e4f3bd82c4fcf09e8abf45de617a45127ec9bc08b36bbc372c5a3f13a5109b247f7f736bb50d09a2e1b394dff1961170f3966acfd3876ef467d722a8f7c8bcd10bb05b76ad39f740bdba1e1261bd5ad3354e95ce9b882a5e23f7a3f4cbe4a1f493adccf58e1ccc525257f140b2fb76f493e65648b2f775d2008cb060bf1257a12413e02bd4f77c2669cae06ed30c24702e7027d978acece4a6e5476064ac58d8d9ca7361ccf3fca825dfdbaf52757776d71335899da6bce00455dbaa16ce551692b180ccb141f06c674a0f9db0fd136a988c4c8ee4a7b7b7090ee22e8bcec2fdcf70fad941adf2da79206fc1a2f5f4e31cf87ce3364e7b6f0e0c43e9cf36de4025ac3c7e66686a1bd082cd22b03f3aedff6a92f2c67abf7435fe63a7e3092bb295fd142c686a9183010e74e2f1135c2dc9ac112607ad1496e39bfb3e8b522e69b70345dbed0b407e247ad6aad034269a55f602b425c40c79803592419d067fe5ff752f9925f25ff2d92b4d41c2b8e27b0ab82e51945ad7328ad5b546e2e2a7cc513bac1c73b738fc260f9df671d4fcb7aa74a86fd5b34ba3e136ce4e83204d53a5f5834f6d4daa5e840580b9c325cc9ae5636589c360aa10b7fbb586505cd1c5db313c694a7787b24afbfebfe34af4b0eabc27931d2ac2c27405bd85c2aee87bf6e913a338c8be28cd2061169215833f272bc38c719152aafd93d5a75cd117efcda4d36ce8a87504ca0755150352c385f172abcc05ead60aef49211f002d6b66a398cfe9481e61671a6a7029f13c4028a54e39f3d6099fa804dd744f44be433139d467bdf2844735cb685b51708c43e15b3aca87634d516bc2be9eee0db1b91c24ddcb9df6c0d97694e264d06161e6979aebab3f4534881e37f34c118c4249741878b2db2600a7d570d415ef639486ffb5d0bbd1e0a0b0f4d00c67bdeafd1f26cc5aae05365692b9b70b1c2e41cc35562b8cae41e8dc32c25456ba5b8aea24863d681795e92bf211b9092d74f0e5e291354cb9138e60c8975f1d42d6f68542449708be8189c05a479e545347328601cfdb051e36d30951dd75a3c947e776f25776893080efe8aa6417f508d2737e76df4e860e805c6be04bad877b91d6291b4fbb9929104e5fb547f01144bd408bfe57dd5dd9dfc6545e9ad48f6f1f1c8f9953696905f217e4960866dd93a0b0df7212a84a782675d6377ae678e38264077b5e643f0ab2dd6849a0e90cc3d623d61ae52699e3cc14e8f2a90c5abbc7ad277900fb99b53d059254dedfb10ec640efb5921fc3c0bf3aea8382cf0c53626a757f49c608d5e646d4241e29d38d6180921884c3364c6b68e60b8c9d688cb6a31e27958b0280cd5ec39c3fb60c81e3826ae3735662b3e1bfae925672b007532b0f832ee1119e40d6dc5985697332d152be2d5e6057bc2bcd3fefca106da65eb8a713165cbf50ddc35f7b5855ee15cac1119ea2421353df8539dd366847861391e1395ebb80889a9f1bbdfe5e8a71a7034865561a317dd32ff41bf1f047ba78fcbd80589140dcb2bcbdcd6bce13710ab2b8242180db49e3c4f35f921b81e5ca21311b534b04a72eca20882904d5a757201d6854e5ef7f1ddf64ac83a150b74494cf3d047fcf99b284bb7c3aa315e9b303451ec09d920a2f68ee7de7b22cfccd2fa61045341f377ea1fbc50bb3cb560c20da2abb77460c5f6eb22b2332b37627ea076fe94c646da17487f7f3afee77a443c361a83054f988536878c690c18c2b32217644f100632b7fccd176d31b606472daa8fc8c26efcad46d434c049f1eb973f602c054eccef096eb900b2caf0181c3fd6e4b4fb847bd4e2e7702d8c534946403eab0842e9bb5f09739646f3b95e832a5951a15b5d204631ab7ffba2bb9369cae830d8c026758234f9cfde891302250722bc5d168745e5ffe3c5e1a5dfb37323eac128083f2c994f648ed557ee6c1d34035e1f4dcad518f92b59b5b4935c9927c95d2b7b0bdc5a72a61bc53fd8162230db87afadffd87cfb0efd650d0826081b34d62bf15564bd52141e57fa3ea52a366a7a9799bd33230417b0b6dfef48732ffd8c9b46baac3d98d09a1cc0a821d83816370616c053df4972ff39ab32775b5e385e316ba7499ecae17c6926c6437d199ec9656085c154a0140c3ed2bec2b18d0e50d91fe9f85c51020078f3fa71fa07e072e799a0fdc5226580ad4bfc26d0b576e702ebf10e4d30bd5c6a51b152d3302948fa90a5e902aa066a69ec0958e29d71f0c85f73195871839fe0ba0c5cda0336bbf61f14a817f1d7b4cdd8cc6714b6aafc105d1392d273efba0dcfd6c1f3087089c3e1d99544a63c7829f713fc0bbbd7437a5fc76a32571c3470ba32dae820bb4d338d2a4a353241fa998aea22ae373936b5864a29295f284c942827196c0aa1078bf43b19788c25ce867fbfbe0bdf32125015ac9a9c9b408517b024e089374df6467b78c32a3f7a8b1d1a27a7db8824c7bf848ec3acaf173d2b78d3499926fd4a17fadee09c84d1390aeddbc59d604a7fad2fe006d1ce91f3a45d4a54a5119ef357196d0c855c1cadbfda2276db10cb224d6bd28b39ccf0f122e2cc11460ef5b2c70712418b8097fe7fb5ae950d8bb5fc79fdc80a6cc8da22cd36e5e41d01a9bdee5ea1770f0c6b0f0ed61812932c43e5243077133bad201d0f51dbbfa42ca2d4d0223e9dc6326975863f5e8e25f9b46ff7d5abd5703d8e4918f307ee1033a80fc7043dfba1acfec1c6b2a0386a19ed72bee3d48cf1a0bce05675508b8f17d0c77e3463d25c46555f17ed3a4cf8f16ec675e28f5a1362f3eba23e9cf1362384536165b3bfc40eb587e01acbc5961d03f84bcb024eecf5fb8ddd871aacc031333bdcaf4c105cb5b94192adfbb125efe1a9576ca195b411f248ec797d19193173441d7f68777e2640a080de6caafca32450c268a081ed08e593c088d25b2216d5d1c7e1adc2dd6eb22bead238a9a29ec343233cacf0a0eca288b4837e761e27ed4ef4edbb888851eb627557fa944e87bc0344a50cf7eb1c757f6c58dfe8130c2995dbefb9e6a38fac96d3eb0ef9b82e199c3ea1073daf0cbdaf4f042458d91ea921c976b23e0a392822c3da76497a48ae125404c3b9cf047c006f67aef86d3aa34723bc18be0e8466372a028731ee061e55d74f686486d3f77e2455555a412101100833901ea9bcf1951044e96361a9407776b835c095e8e2f82535e024661c000d6d49bf2431ae7af94f0e83a8516678a457711a15939851692093d3e6362d29d9776b039ad6d94bcc1989f57c321edb693450aecd403f7ead65ead872da3ba08f2e7e9f453c8650e0a5438e9c56b73d5796724c88bb16da6eb4285ace6133fb82da8ba97ffdd470b7b0c900e94cd685267173de37b8ee0bcc7236075d8a0a18b77699aebfcb763315f0d79f4c15fed32471f21b79f45aa2c63b2243fda21a302d1f83704eb9b9aa587f5527e5237c730c1b1b434388e590f49eb5e656ed25d0266bcf2e143bfb1c580ee8a0f5b79ec2d6d37054259e6734c3efa2901ec2112d04967533ccb809f1a8ca791fab06cce890528477bf5de859f893b75337ff0b021a70d98188fbb0c84a427f3e8974e5ce42bf824b5ebb1af08bca7931cf0a24b2a2b475da2e3f1d9ef3fec4b5b31f5bda46cf1704c121c06e3bcf2730840838deff33996fdafbfdcbc014da174609351b6b4030773ddad92c8108fe4fd7b53f1b9cf19dce0e2974e0d14465b7800af7ff6f3f86e1cf703a4cc52f00cb035f03f6aba607da5545d1e875aabe0fda1a785b75c946bbb4b1a2581b3d03dc828422e25dbe57fb31ba1c6c476172703557966ad574a59e9d1dffdf262a49249a860d0d33579e256124084ffd3ac118d72c2c5d47faec668920f15ba019bd38f6a50cdc879c96ca20639f7d3efc6b4813d82b889c72a3a8582e142a8cf82e0427ea10a8cf9568ec3295743c027e9a12dc7aa6a77911552766f5b2962c2ef79c7dc211131c7144eadb4004f464512668c9a25055545a027bfd1c9db31ceac0abd85f0eeb319a9f149cf4e91c2f845d42d540f2e5087c0c3553d597fed2354674fedb284f643e6c79212d8c87a7e1e47247533f170cf8beea6682426b85f70c36a8773d05695b5e64c9f5392df164723d0a03966ff916a80f40bd3546f42786d06cc904a100426f40fb67f8a7c2de3e7b0f2616bde19336ef2f34828d2e6ac4122914a0fea1beab2ed9fd8944d5ddee9b9b17ee608ca157f6f46feedda43edd4dce04279e9c56825123798842d7585b88c0ad2dac7f32ff9a05e3b2eca33b9635d0fa2bcda026a60c285853c025574ed4cad269e5bf3d65329ee1fb160cd9607bb79928cb79c732fe435392a343cd2e9790fbdd55c81674a0711f196aeaaa9696b6823a864ff82eafea60dfcc9f4d2b81fa062475e631fcc84683c047ca9902c402650e03d60407d960ad4f95b441a05ae885f40d8c2ee1442940d50f599d0196413e22a5d45eac4a0b0a10a1183b203bbaafb5f35bd71b8a99642d00b2d86a6f987f3f73c7dddf1fcd527b579e41b4ffaedbc7418b7e86570c52d9ba922d8f8f95aab0852ebc4c5c58f8342dd9be4ced53df54d7c360302163986b686eae93721b3d256cc3c7746660f1813ebeb9aaa7198cbc14c0329c63958a2f6680f857e9127207a1eab673eb2d02b38628b7c81d9bbad4628154229801af1f42fe6cea820bd82a996dbea36f06d5c26b5b88427ee93574bc457f0381ef9615b96b028328019b935eb6a60b832a323ceb5dcaee4d2459c3cc881e6ea2d9d55d61774c0eb929b00d86435e1ba0951bc2ee900732baece737b93f8699a2be58e679b5f963c66f4390f4d0ff311746d6a6e125f687266d91170aa07a0f1cf112fda8307480a0a91284c791e7d786850eb8f036fd9b4afc6a4e47e41ed7e060eec88271eebdbaf7acb9820ca275cca65fa14ab96476fa2ac21cde68423df912aca769634bf2b715f88dc3acaa0d85c72c17ad03e4d651c2cd9433b58024a32dde18ea7f2f9aebdc3e032063049ffe2449d38c55c867dfd9ca675380974ccaf01bcbcca25e08925115a7c712141fc7952513b28b5f71044e65481bdf1f4c755501a90006990e85416d9a0384eaec5cc26f9e71645bd0376ab4bf8b6fbc6ff172c64b673fd19c8711d23744c7305589b37a6cf6c840127fd8ee39840538eb68bd89bdbb6dfe8b331957aaa69b04cd511a7d6f54a86d179fece22d822c9bbbb5fe2a79b4230a485311878419f98ee6d0d7451aa292df9a3bb4b0e154a8d4d466e18e10aa7453ebd27c3d1ff34b21063fc93af365d63a84c39a5022917edd0d72799238a7504a6152fb6e3b8d5129c158637bbb7f622ecfab88a45a8a50b98698eb08b859bd80b1451d781770e6fc0ea65028632fccd3a4668c08b4608cdd0efdf37497bdf3b7da70957e2344a5b1f4eaca31093a26fca36049f710adf5394075932a93a7899f3d14405f87904a45096415e380d92a702860c8d27a733d93bf68d3b3be386cd65204aee71492bb05cab0fce6841188400e1272c06f813454caff05ef48939ac7d1e274e316","bindingSig":"89d894921cdd0639564dd08bae82dda5658e45f2c1ca362de96a1be74ecc6b1d2c91bd2a34faf842a0820f1ee89ba4a14004aa62a6b1cfe7ac8eea1168512b08"},"valueBalance":0.0,"valueBalanceZat":0,"size":9166,"time":1296688623,"txid":"bc55986e65a33dc76ceee802454d65740cb3432b2a71e5c5161984f572f989da","authdigest":"9fe25d61dd5fa8e7a6b1ba64043717ea23d4231a9d5aa781efdb3c906e263c3c","overwintered":true,"version":6,"versiongroupid":"d884b698","locktime":0,"expiryheight":234,"blockhash":"f3338604434611495f03501294eacf226653b543af46b1bb3ae6fc11c99fa0e0","blocktime":1296688623}}
+✅ [PASS] getrawtransaction resolves display-order txid bc55986e65a33dc76ceee802454d65740cb3432b2a71e5c5161984f572f989da on Zebra
+z_gettreestate(114):
+{"jsonrpc":"2.0","id":1,"result":{"hash":"f3338604434611495f03501294eacf226653b543af46b1bb3ae6fc11c99fa0e0","height":114,"time":1296688623,"sapling":{"commitments":{"finalRoot":"54449e737766e752c87b57c2cbb3224b1a1c96634f25fa63a7c016e83ee73d42","finalState":"019472a2dd6e3b1154bdf6e63704465fe3eeadabead73a97cf8e1fdb1bfe5b146a001f00000000000000000000000000000000000000000000000000000000000000"}},"orchard":{"commitments":{"finalRoot":"ae2935f1dfd8a24aed7c70df7de3a668eb7a49b1319880dde2bbd9031ae5d82f","finalState":"000000"}},"ironwood":{"commitments":{"finalRoot":"5ae6a493397d207db406c5abdcd9a6bc997d5c90cc1e40667309e1374509c227","finalState":"01e22937b0ddb197d1dae85104b0c7b09ae9137ce2b44d367e39351d0abac0aa110161f00585c03770ec4eeb10784fc62170df8d73cfca38378555d516617e24bf171f0001b98410a0192a48ad1e13be58a0d31960496db39b098f71c7aa4abc100ed2b3390001673e7a9ee72af520a4c0667e6fbd6800bddae46c7907e595e5b374e651e42221017c0f6bdd7deab0836737f70ad2b5fe30e0990c4bd3ee857613711deb44d76703018399a263981e2faa3f05d0d700eb1da3b5c01bbd12b43567e927a4671a90fd1800000000000000000000000000000000000000000000000000"}}}}
+✅ [PASS] z_gettreestate(114) reports active Ironwood tree state
+
+--- 9. Full Stack Coexistence Verification (Lightwalletd + Zallet + Live Suite) ---
+===============================================================
+=== NU7 REGTEST STACK COEXISTENCE: LIGHTWALLETD + ZALLET ======
+===============================================================
+Date:              2026-12-09T14:05:58.226Z
+Zebra RPC:         http://127.0.0.1:39232
+Indexer gRPC:      127.0.0.1:39067
+Zallet RPC:        http://127.0.0.1:8182
+Expected Vendor:   ECC LightWalletD
+Output log:        /tmp/coexistence_trial_lwd063.log
+
+--- 1. Verifying Zebra 7.0.0 Node ---
+[PASS] Zebra chain is Regtest
+[PASS] Zebra height is at least 110 (height=114)
+[PASS] NU7 consensus branch is active in Zebra (activation=2)
+
+--- 2. Connecting to Indexer gRPC Service ---
+Indexer vendor:     ECC LightWalletD
+Indexer version:    v0.6.3
+Indexer git commit: becbf995922d54a778ca360bfc3c743677679ab1
+Indexer branch ID:  77190ad9
+Indexer blockHeight:114
+Indexer chainName:  test
+[PASS] Consensus branch ID is 77190ad9
+[PASS] Indexer reports height >= 110 (height=114)
+[PASS] Indexer vendor matches expected (ECC LightWalletD) (vendor=ECC LightWalletD)
+
+--- 3. Verifying Zallet JSON-RPC Service ---
+Zallet seedfp:     zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg
+[PASS] Zallet getwalletinfo returned seedfp
+Zallet accounts:   1
+[PASS] Zallet has Account 0 registered
+Account 0 UUID:    065e9924-51c5-40cc-a08b-7e547368e9ca
+Account 0 UA:      uregtest1cjtspq0p660zrmhwn8uhzug...
+
+--- 4. SDK Sync & Ironwood Tree State via Indexer ---
+Syncing Account 0 from height 1 to 114...
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 1 to target 114 (tip: 114, batch size: 1000, throttle: 50ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 114/114 (100.0%) | Req: 116 | Speed: 109.3 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(114):
+  Wallet Ironwood Root:  5ae6a493397d207db406c5abdcd9a6bc997d5c90cc1e40667309e1374509c227
+  Remote ironwoodTree:   01e22937b0ddb197d1dae85104b0c7b09ae9137ce2b44d367e39351d0abac0aa110161f00585c03770ec4eeb10784fc62170df8d73cfca38378555d516617e24bf171f0001b98410a0192a48ad1e13be58a0d31960496db39b098f71c7aa4abc100ed2b3390001673e7a9ee72af520a4c0667e6fbd6800bddae46c7907e595e5b374e651e42221017c0f6bdd7deab0836737f70ad2b5fe30e0990c4bd3ee857613711deb44d76703018399a263981e2faa3f05d0d700eb1da3b5c01bbd12b43567e927a4671a90fd1800000000000000000000000000000000000000000000000000
+  Derived Remote Root:   5ae6a493397d207db406c5abdcd9a6bc997d5c90cc1e40667309e1374509c227
+Scanned: 114/114
+Discovered unspent notes: 111
+Spendable balance: 23041661629 zatoshis
+[PASS] Account 0 scanned to tip
+[PASS] Account 0 discovered shielded notes (notes=111)
+[PASS] Account 0 has spendable balance (balance=23041661629)
+Discovered Ironwood notes via Indexer: 114
+Sample Ironwood note: pool=ironwood, value=208333333, txid=34c3aff5e7fce12b74cf23d8425aef442be054f43ae23f6afccd81417b0dfcc7
+[PASS] SDK discovered Ironwood note via Indexer (ironwoodNotes=114)
+GetTreeState(114) ironwoodTree: 01e22937b0ddb197d1dae85104b0c7b09ae9137ce2b44d367e39351d0abac0aa110161f00585c03770ec4eeb10784fc62170df8d73cfca38378555d516617e24bf171f0001b98410a0192a48ad1e13be58a0d31960496db39b098f71c7aa4abc100ed2b3390001673e7a9ee72af520a4c0667e6fbd6800bddae46c7907e595e5b374e651e42221017c0f6bdd7deab0836737f70ad2b5fe30e0990c4bd3ee857613711deb44d76703018399a263981e2faa3f05d0d700eb1da3b5c01bbd12b43567e927a4671a90fd1800000000000000000000000000000000000000000000000000
+Decoded Ironwood root: 5ae6a493397d207db406c5abdcd9a6bc997d5c90cc1e40667309e1374509c227
+[PASS] GetTreeState returns non-empty Ironwood root (root=5ae6a493397d207db406c5abdcd9a6bc997d5c90cc1e40667309e1374509c227)
+
+--- 5. Executing send() via Indexer ---
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+Send TxID: 9d077a96130e44b7aeb7615c5818f030eb2aec221e89a12445994f35cee6f336
+Send Fee:  10000 zatoshis
+[PASS] Send returned valid txid (txid=9d077a96130e44b7aeb7615c5818f030eb2aec221e89a12445994f35cee6f336)
+
+--- 6. Mining block on Zebra to confirm send ---
+Mined block: ce90bb12ed99bb67d58ce57da7b404b3ab4a4287d28ea8f63f8cc33adae3a4db
+[PASS] Zebra mined block confirming send
+
+--- 7. Querying Zallet z_listunspent ---
+Zallet unspent notes count: 110
+Sample Zallet note txid:    1d586085f2b11cac009d09997f13fd8ea044dc24de2677e86b4fadd8e8becbb7
+Sample Zallet note pool:    ironwood
+Sample Zallet note confs:   109
+Sample Zallet note value:   2.08333333 ZEC (208333333 zatoshis)
+[PASS] Zallet z_listunspent returned unspent notes (notes=110)
+[PASS] Zallet reports Ironwood pool note in z_listunspent
+
+===============================================================
+=== COEXISTENCE SUMMARY: ALL ASSERTIONS PASSED ================
+Total assertions: 17
+Passed:           17
+Failed:           0
+===============================================================
+
+Log written to /tmp/coexistence_trial_lwd063.log
+✅ [PASS] zaino_zallet_coexistence.mjs suite passed
+
+--- 10. Zallet Shielded z_sendmany Proving & Broadcast Test ---
+Zallet Account UA: uregtest1ycjrnf0w0l6lq94zt0djdv6rvw0f337zdvqqcm8xypugx0qus9f68schza2avm82uwkwsn5qg00k7ufrt504la83dgr3h6g7ctw9hyz380t6pv3rv9lqv4l4g35sqmvvdsge2hmc4k5dscuwgxz5zwjykftfzy6c9f80pnakuqvccd078vjrvctldvh9xhtl8rgr7w8nscm2wqzlycz
+z_sendmany operation ID: opid-a75aa9ba-3d8f-47b0-b9ac-03f5716b5650
+Poll 0: status=executing
+Poll 1: status=executing
+Poll 2: status=executing
+Poll 3: status=success
+Zallet shielded txid: 14346f29c41670a320a8b84750d45a0f595f3c00f003a001202fd33965f0d16f
+Mined block hash: 8274722d404d0d6e47b3b15e6372b211477279abf410dc661c15c52f3adbe892
+PASS: Zallet shielded transaction confirmed in active Zebra chain at height 116
+✅ [PASS] Zallet shielded z_sendmany proved, broadcast, and confirmed
+
+--- 11. Zallet Transparent Fund-and-Spend Test ---
+=== ZALLET TRANSPARENT FUNDS & SPEND DETECTION TEST ===
+Date:       2026-12-09T14:06:09.458Z
+Zallet RPC: http://127.0.0.1:8182
+Zebra RPC:  http://127.0.0.1:39232
+
+--- 1. Deriving Transparent Address from Zallet Account ---
+Account 0 UUID: 065e9924-51c5-40cc-a08b-7e547368e9ca
+Account 0 UA:   uregtest1eljstvcz5y2kh2cuw34rjs7q48r78efer3hzck4ersalpv63220556plr0fc46ucgpg6x270j2m9m9ahssp6sp6ennv9zztnu4vrw9nx9srem0uk95m8777u5mlcmrjyhpd5yaljv0dnkhkgp7l8lt2gpt7q6tgtvfs0wz8yyt85m4rtcs28aq6hfchmvf0vhvlgp40l0x70v7nmm8z
+UA receivers: {
+  "p2pkh": "tmJhSkcXb1asmnz5rGFs8BiByZBLMGRW1SK",
+  "sapling": "zregtestsapling1heta644jf03mc066scux0xm29qsumhtnrapay3pc3v75wmf6wqtg3hrxk8zs5m2s6ssqsmsjg92",
+  "orchard": "uregtest1p0tludtnwfezt4g6jzwzm8f47q9glrdjy862dczff8aqkrh4wa8nwrv5gdfkdvqq2060u5358nus5h283t978fl0gg53gx3265zamqtp"
+}
+Extracted transparent address (taddr): tmJhSkcXb1asmnz5rGFs8BiByZBLMGRW1SK
+validateaddress(taddr): {
+  "isvalid": true,
+  "address": "tmJhSkcXb1asmnz5rGFs8BiByZBLMGRW1SK",
+  "scriptPubKey": "76a914628d3ddd3a9413983a0f5ad854fb1c0f8791cd5288ac",
+  "isscript": false
+}
+[PASS] Transparent address is valid and owned by Account 0
+
+--- 2. Initial Balance State ---
+Initial z_gettotalbalance [1, true]:
+{
+  "transparent": "0.00000000",
+  "private": "231.49978962",
+  "total": "231.49978962"
+}
+Initial getwalletinfo:
+{
+  "walletversion": 0,
+  "balance": 0,
+  "unconfirmed_balance": 0,
+  "immature_balance": 0,
+  "shielded_balance": "0.00",
+  "shielded_unconfirmed_balance": "0.00",
+  "txcount": 0,
+  "keypoololdest": 0,
+  "keypoolsize": 0,
+  "mnemonic_seedfp": "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg",
+  "mnemonic_seedfps": [
+    "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg"
+  ]
+}
+
+--- 3. Funding Transparent Address (1.0 ZEC via z_sendmany) ---
+Funding operation ID: opid-3aab5cd0-aab8-4342-94df-1b5fdb087f22
+Polling funding z_sendmany (opid=opid-3aab5cd0-aab8-4342-94df-1b5fdb087f22)...
+  Poll 0: status=executing
+  Poll 1: status=success
+✅ Funding transaction broadcast successfully: 9b8bbe6deaafba38be747948273975f35a80b606099e35a008dba9baa987432c
+Mining 1 block on Zebra to confirm funding transaction...
+Mined block hash: 9805ee746b5d44c0d9bfd6dc2a5f364ed9eb76dd209ff021ed3c7c5bb0db182a
+Waiting for Zallet to observe transparent UTXO...
+
+--- 4. Confirming Zallet Sees Funded Transparent UTXO ---
+z_gettotalbalance [1, true] (after funding):
+{
+  "transparent": "1.00000000",
+  "private": "234.66640628",
+  "total": "235.66640628"
+}
+getwalletinfo (after funding):
+{
+  "walletversion": 0,
+  "balance": 0,
+  "unconfirmed_balance": 0,
+  "immature_balance": 0,
+  "shielded_balance": "0.00",
+  "shielded_unconfirmed_balance": "0.00",
+  "txcount": 0,
+  "keypoololdest": 0,
+  "keypoolsize": 0,
+  "mnemonic_seedfp": "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg",
+  "mnemonic_seedfps": [
+    "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg"
+  ]
+}
+z_listunspent on taddr (after funding):
+[
+  {
+    "txid": "9b8bbe6deaafba38be747948273975f35a80b606099e35a008dba9baa987432c",
+    "pool": "transparent",
+    "outindex": 0,
+    "confirmations": 1,
+    "is_watch_only": false,
+    "address": "tmJhSkcXb1asmnz5rGFs8BiByZBLMGRW1SK",
+    "account_uuid": "065e9924-51c5-40cc-a08b-7e547368e9ca",
+    "walletInternal": false,
+    "generated": false,
+    "value": 1,
+    "valueZat": 100000000
+  }
+]
+z_getbalanceforaccount (after funding):
+{
+  "pools": {
+    "transparent": {
+      "valueZat": 100000000
+    },
+    "ironwood": {
+      "valueZat": 23466640628
+    }
+  },
+  "minimum_confirmations": 1
+}
+✅ [PASS] Zallet successfully detects transparent UTXO on taddr.
+
+--- 5. Spending Transparent UTXO (0.99 ZEC from taddr to UA) ---
+Transparent balance before spend:
+{
+  "transparent": "1.00000000",
+  "private": "234.66640628",
+  "total": "235.66640628"
+}
+Spend operation ID: opid-05aee640-d696-4882-bda2-1938a21c8034
+Polling spending z_sendmany (opid=opid-05aee640-d696-4882-bda2-1938a21c8034)...
+  Poll 0: status=executing
+  Poll 1: status=success
+✅ Spend transaction broadcast successfully: 37a4cb3226a1ba603f9ff57a5eb31e4db3f5557b3e0c647899a8be797fba2121
+Mining 1 block on Zebra to confirm spend transaction...
+Mined block hash: 677fdd09d352206d269955af857540f230a7f614aedf6b6b30e87b6cdd95a2c4
+Waiting for Zallet to observe spent UTXO and update transparent balance...
+
+--- 6. Verifying Transparent Balance & UTXO State After Spend ---
+z_gettotalbalance [1, true] (after spend):
+{
+  "transparent": "0.00000000",
+  "private": "237.74964961",
+  "total": "237.74964961"
+}
+getwalletinfo (after spend):
+{
+  "walletversion": 0,
+  "balance": 0,
+  "unconfirmed_balance": 0,
+  "immature_balance": 0,
+  "shielded_balance": "0.00",
+  "shielded_unconfirmed_balance": "0.00",
+  "txcount": 0,
+  "keypoololdest": 0,
+  "keypoolsize": 0,
+  "mnemonic_seedfp": "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg",
+  "mnemonic_seedfps": [
+    "zip32seedfp1y8kn67yzcl3hlcqjk49xgzqyspyvkztc949jjwrp0kne8nxj0q2sttdegg"
+  ]
+}
+z_listunspent on taddr (after spend):
+[]
+z_getbalanceforaccount (after spend):
+{
+  "pools": {
+    "ironwood": {
+      "valueZat": 23774964961
+    }
+  },
+  "minimum_confirmations": 1
+}
+
+--- 7. Transparent Balance Summary & Spend Detection Verdict ---
+Transparent balance before spend: 1.00000000 ZEC
+Transparent balance after spend:  0.00000000 ZEC
+Unspent UTXOs on taddr before:    1
+Unspent UTXOs on taddr after:     0
+✅ VERDICT: PASS - Zallet correctly detects the transparent spend and updates transparent balance to 0.00000000.
+✅ [PASS] Zallet transparent fund-and-spend verified
+
+--- Teardown full Stack ---
+ Container zcash-regtest-full-lightwalletd-1 Stopping 
+ Container zcash-regtest-full-zallet-1 Stopping 
+ Container zcash-regtest-full-lightwalletd-1 Stopped 
+ Container zcash-regtest-full-lightwalletd-1 Removing 
+ Container zcash-regtest-full-lightwalletd-1 Removed 
+ Container zcash-regtest-full-zallet-1 Stopped 
+ Container zcash-regtest-full-zallet-1 Removing 
+ Container zcash-regtest-full-zallet-1 Removed 
+ Container zcash-regtest-full-zebra-1 Stopping 
+ Container zcash-regtest-full-zebra-1 Stopped 
+ Container zcash-regtest-full-zebra-1 Removing 
+ Container zcash-regtest-full-zebra-1 Removed 
+ Network zcash-regtest-full_default Removing 
+ Network zcash-regtest-full_default Removed 
+
+🛑 FULL regtest containers stopped.
+
+
+=== TRIAL SUMMARY (full / lightwalletd v0.6.3) ===
+Checks passed: 9
+Checks failed: 0
