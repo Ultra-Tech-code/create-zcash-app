@@ -161,3 +161,58 @@ While the custom SQLite wallet layer remains in place, an independent review sho
 - **`AccountPurpose::ViewOnly` vs `AccountPurpose::Spending` runtime details**: We confirmed from source that `import_account_ufvk` accepts both and stores `has_spend_key` in `accounts`, but we did not execute `propose_transfer` or `get_wallet_summary` against a `ViewOnly` account to verify whether any method restricts or zeroes spendable balances when `has_spend_key = 0`.
 - **Unified Spending Key vs raw `orchard::keys::SpendingKey` ergonomics**: Migrating `BuildTransactionTask`'s raw 32-byte `spending_key_bytes` path onto `zcash_client_backend`'s PCZT signer (`create_pczt_from_proposal`) was not prototyped.
 - **Migration cost & performance parity**: Exact effort to bridge or recreate alpha user wallet DBs cleanly, and benchmark parity (`scan_block_batch` vs `put_blocks` / `scan_cached_blocks`), are unmeasured.
+
+---
+
+## Upstream ZIP 318 migration support (not evaluated)
+
+None of the upstream ZIP 318 value-pool migration functionality in `zcash_client_sqlite` / `zcash_pool_migration` has been run or evaluated by this project (regtest activates NU6.3/NU7 at height 2 and cannot hold Orchard notes). The `spike/zcash-client-sqlite` branch (present at `origin/spike/zcash-client-sqlite`) covers the extracted public API surface (`docs/dev/wallet-spike-report.md`).
+
+Exact excerpts from `zcash_client_sqlite-0.23.0.crate`:
+
+- Module documentation (`src/pool_migration.rs:1-7`, `30-32`):
+
+```rust
+//! SQLite persistence for value-pool migrations (ZIP 318).
+//!
+//! This module implements [`zcash_pool_migration`]'s [`PoolMigrationRead`] /
+//! [`PoolMigrationWrite`] store traits over a set of SQLite tables in the wallet database,
+//! mirroring how this crate implements `zcash_client_backend`'s `WalletRead` / `WalletWrite`. A
+//! committed migration is a set of pre-signed PCZTs plus their schedule and lifecycle state, so a
+//! wallet resumes a migration entirely from these tables after being closed or restarted.
+...
+//! machinery under their own tables. Currently the only such submodule is [`orchard_ironwood`]
+//! (the Orchard -> Ironwood migration), whose tables are all prefixed
+//! `orchard_ironwood_migration[s]_`.
+```
+
+- Submodule export (`src/pool_migration.rs:87`):
+
+```rust
+pub mod orchard_ironwood;
+```
+
+- Crate dependency & feature wiring (`Cargo.toml:58-66`, `318-320`, `426-428`):
+
+```toml
+orchard = [
+    "dep:orchard",
+    "zcash_client_backend/orchard",
+    "zcash_keys/orchard",
+    "zcash_pool_migration/wallet",
+    "pczt/orchard",
+    "pczt/spend-finalizer",
+    "pczt/tx-extractor",
+]
+```
+
+```toml
+[dependencies.zcash_pool_migration]
+version = "0.2"
+```
+
+```toml
+[dev-dependencies.zcash_pool_migration]
+version = "0.2"
+features = ["test-dependencies"]
+```
