@@ -1,0 +1,714 @@
+=== TMP DIR: /var/folders/wh/kvwbmx196cg2m2dc72f_cq6c0000gn/T/wallet-sqlite-locks-Iyg6Bt ===
+=== WIPING LIGHTWALLETD REGTEST STACK ===
+initial_chain: {
+  blocks: 112,
+  bestblockhash: 'e84ccf8d0b4ebfff1b34ebb8d930aeabd9d6519b6fc4e63e3c29c132c52e4989'
+}
+initial_lightd_info: {"version":"v0.6.2","vendor":"ECC LightWalletD","taddrSupport":true,"chainName":"test","saplingActivationHeight":"1","consensusBranchId":"77190ad9","blockHeight":"112","gitCommit":"f8fe2cca7ede03b1f06b1d637a2ab467d151b79d","branch":"","buildDate":"2026-11-18","buildUser":"root","estimatedHeight":"20005521","zcashdBuild":"v7.3.0+git.9dbdddd","zcashdSubversion":"/Zebra:7.3.0/","donationAddress":"","upgradeName":"","upgradeHeight":"0","lightwalletProtocolVersion":"v0.6.0"}
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 2 to target 112 (tip: 112, batch size: 1000, throttle: 0ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 112/112 (100.0%) | Req: 113 | Speed: 91.5 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(112):
+  Wallet Ironwood Root:  8141e96a152f43087f66511cefe91d0a8c141ca6551cd0fe0dc14d2081e59a08
+  Remote ironwoodTree:   01fdd67aba603439410870d9bed1f5310a58db696accfec8404e60c1937597a90f001f016e76eb362ab931745f05066524fd8d7d5f00f32d853e30a956b60834c3916c37015ca68ad9e69ef4db2b1848ca3fab0ca3f3775e130c75a0e1f0342223ae931e29018b9fc404d5335ca61245dcd8f628af00ed762f935af4bfc537b8d37e73b42e230001dd7d457c26e0d9f631bb26e89a35e901730317c1e06305b0f6d1a7486e4ad40501a94fa3522c89ffbc4e3de22f403c3c76979511367b5c8959718a0a558a18132500000000000000000000000000000000000000000000000000
+  Derived Remote Root:   8141e96a152f43087f66511cefe91d0a8c141ca6551cd0fe0dc14d2081e59a08
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+
+Funded note txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 blockHash=95260e56f2d07d864d704237fa87d4f6aaf8d54702a161ecfe4d87b55477d41f height=113 value=50000000
+
+=== INIT DB (S1-S4) ===
+scan_cached_blocks blocks=112 elapsed_ms=49.990 summary=ScanSummary { scanned_range: BlockHeight(2)..BlockHeight(114), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(113)
+get_wallet_summary(MIN)=Ok(
+    Some(
+        WalletSummary {
+            account_balances: {
+                AccountUuid(
+                    7a5a7c34-a56c-4934-ab2b-da8918cf875c,
+                ): AccountBalance {
+                    sapling_balance: Balance {
+                        spendable_value: Zatoshis(
+                            0,
+                        ),
+                        locked_value: Zatoshis(
+                            0,
+                        ),
+                        change_pending_confirmation: Zatoshis(
+                            0,
+                        ),
+                        value_pending_spendability: Zatoshis(
+                            0,
+                        ),
+                        uneconomic_value: Zatoshis(
+                            0,
+                        ),
+                    },
+                    orchard_balance: Balance {
+                        spendable_value: Zatoshis(
+                            0,
+                        ),
+                        locked_value: Zatoshis(
+                            0,
+                        ),
+                        change_pending_confirmation: Zatoshis(
+                            0,
+                        ),
+                        value_pending_spendability: Zatoshis(
+                            0,
+                        ),
+                        uneconomic_value: Zatoshis(
+                            0,
+                        ),
+                    },
+                    ironwood_balance: Balance {
+                        spendable_value: Zatoshis(
+                            50000000,
+                        ),
+                        locked_value: Zatoshis(
+                            0,
+                        ),
+                        change_pending_confirmation: Zatoshis(
+                            0,
+                        ),
+                        value_pending_spendability: Zatoshis(
+                            0,
+                        ),
+                        uneconomic_value: Zatoshis(
+                            0,
+                        ),
+                    },
+                    unshielded_regular_balance: Balance {
+                        spendable_value: Zatoshis(
+                            0,
+                        ),
+                        locked_value: Zatoshis(
+                            0,
+                        ),
+                        change_pending_confirmation: Zatoshis(
+                            0,
+                        ),
+                        value_pending_spendability: Zatoshis(
+                            0,
+                        ),
+                        uneconomic_value: Zatoshis(
+                            0,
+                        ),
+                    },
+                    unshielded_coinbase_balance: Balance {
+                        spendable_value: Zatoshis(
+                            0,
+                        ),
+                        locked_value: Zatoshis(
+                            0,
+                        ),
+                        change_pending_confirmation: Zatoshis(
+                            0,
+                        ),
+                        value_pending_spendability: Zatoshis(
+                            0,
+                        ),
+                        uneconomic_value: Zatoshis(
+                            0,
+                        ),
+                    },
+                },
+            },
+            chain_tip_height: BlockHeight(
+                113,
+            ),
+            fully_scanned_height: BlockHeight(
+                113,
+            ),
+            progress: Progress {
+                scan: Ratio {
+                    numerator: 0,
+                    denominator: 0,
+                },
+                recovery: Some(
+                    Ratio {
+                        numerator: 0,
+                        denominator: 0,
+                    },
+                ),
+            },
+            next_sapling_subtree_index: 0,
+            next_orchard_subtree_index: 0,
+            next_ironwood_subtree_index: 0,
+        },
+    ),
+)
+select_spendable_notes(ironwood) count=1
+  spendable_note ref=ReceivedNoteId(Ironwood, 1) value=50000000 height=Some(113)
+ironwood_tree_root_at_113=3dfeb7845facfd63b9ad646aabce4cf2bafbc1b33877de4b77398e8b638e681d
+sqlite_ironwood_received_notes:
+  note[0] height=Some(113) txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 action=1 value=50000000 nf=3c5d67671d9dfe192f721b286d39c95c18248bda94f00030b86237d74cd8f825 diversifier=bb94d5201f56aede7820ee pos=Some(113)
+sqlite_ironwood_received_notes_count=1
+sqlite_account_has_spend_key=Ok(1)
+
+chain_height=Some(113)
+ironwood_balance={spendable:50000000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=114) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 1) value=50000000 height=Some(113)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  (none)
+
+
+========================================================================
+S1 PART A: OutputLockStore LockRequest (for_blocks=2) + Second Proposal Conflict
+========================================================================
+--- Lock proposal #1 (ownerA, for_blocks=2) ---
+propose_transfer=OK steps=1 fee=Zatoshis(10000) locked_inputs=Some(1)
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(116) lock_owner=Some("6f776e6572410000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- Direct lock_outputs by ownerB (expected LockFailure) ---
+lock_outputs(owner=ownerB, expiry=123)=Err(LockFailure(OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 0 }))
+
+--- Second propose_transfer (ownerB, for_blocks=2) while lock held ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(10010000) })
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(116) lock_owner=Some("6f776e6572410000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+
+========================================================================
+S2: Wait Past Lock Expiry via Chain Tip Advancement (Mining Blocks)
+========================================================================
+--- Mine 2 blocks (chain_tip = hNote + 2, target_height = lock_expiry_height -> still locked) ---
+scan_cached_blocks blocks=2 summary=ScanSummary { scanned_range: BlockHeight(114)..BlockHeight(116), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(115)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=116) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(116) lock_owner=Some("6f776e6572410000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- Propose while target_height == lock_expiry_height ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(10010000) })
+chain_height=Some(115)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=116) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(116) lock_owner=Some("6f776e6572410000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- Mine 1 more block (chain_tip = hNote + 3, target_height = lock_expiry_height + 1 -> expired) ---
+scan_cached_blocks blocks=1 summary=ScanSummary { scanned_range: BlockHeight(116)..BlockHeight(117), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(116)
+ironwood_balance={spendable:50000000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=117) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 1) value=50000000 height=Some(113)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(116) lock_owner=Some("6f776e6572410000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- Propose by ownerB directly against ownerA expired lock (becomes selectable again!) ---
+propose_transfer=OK steps=1 fee=Zatoshis(10000) locked_inputs=Some(1)
+chain_height=Some(116)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=117) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(118) lock_owner=Some("6f776e6572420000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+scan_cached_blocks blocks=2 summary=ScanSummary { scanned_range: BlockHeight(117)..BlockHeight(119), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(118)
+ironwood_balance={spendable:50000000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 1) value=50000000 height=Some(113)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(118) lock_owner=Some("6f776e6572420000000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+
+========================================================================
+S1 PART B: create_proposed_transactions + Broadcast (UNMINED) + Second Proposal
+========================================================================
+propose_transfer=OK lock_req=ownerSpend1 steps=1 fee=Zatoshis(10000)
+--- state after propose_transfer (before create_proposed_transactions) ---
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:50000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e65725370656e6431000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+built_tx txid_display=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 tx_version=V6 expiry_height=239 raw_bytes=9166
+--- state after create_proposed_transactions ---
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+
+lightwalletd SendTransaction: {"errorCode":0,"errorMessage":"\"05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42\""}
+zebra getrawmempool (after S1 broadcast, unmined): ["05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42"]
+chain tip=118
+--- Second propose_transfer while spend tx is unmined in mempool ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(10010000) })
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+
+
+========================================================================
+S3: Mine Spend -> invalidateblock -> truncate_to_height
+========================================================================
+Mined spend block: height=119 hash=fac1745134beda5b515b32234be008de75abf5bd98c28d3b40b690dd48e8c1df txs=["ce2e3d1a6ef8253332e7c42983811774f548da2aac1d2eb0d0f6ad7fc222f7fd","05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42"]
+--- State after scanning mined spend block ---
+scan_cached_blocks blocks=1 summary=ScanSummary { scanned_range: BlockHeight(119)..BlockHeight(120), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(119)
+ironwood_balance={spendable:39990000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=120) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 2) value=39990000 height=Some(119)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) expiry_height=Some(239)
+
+--- Calling Zebra invalidateblock("fac1745134beda5b515b32234be008de75abf5bd98c28d3b40b690dd48e8c1df") ---
+invalidateblock result: null
+zebra getblockchaininfo after invalidateblock: {"blocks":118,"bestblockhash":"01eaea89432d38c95fc6fe40f1b1b6754e529f2f1077a8e59702a7a37717bfd4"}
+zebra getrawmempool after invalidateblock: []
+lightwalletd tip after invalidateblock: 118
+--- Calling WalletDb::truncate_to_height(118) ---
+--- before truncate_to_height(118) ---
+chain_height=Some(119)
+ironwood_balance={spendable:39990000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=120) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 2) value=39990000 height=Some(119)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(119) expiry_height=Some(239)
+truncate_to_height(118) -> actual_height=118
+--- after truncate_to_height(118) ---
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+
+
+========================================================================
+S4: Mine Replacement Chain + Scan + Re-propose Against Same Note
+========================================================================
+Replacement block height=119 hash=4e7c0caae7c4448de57950444b178f0e25ba320d578920ef7a7c10d6ed2ebb9c txs=["d30f43ac97c9c221a0dfb8fc159380b480c379a2899f6a92af86aa0f7ab6483a"]
+Replacement block height=120 hash=6bac02a4f931aa1f84a5796c6e019b3f2fd90067119dd1fb21c7702c608deca4 txs=["82d960a1bc5c70067fa3c3a3fbc967214c0456fc67da62a44769408aa2fd462e"]
+zebra getrawmempool after mining replacement chain: []
+--- Scanning replacement chain into WalletDb ---
+--- before truncate_to_height(118) ---
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+truncate_to_height(118) -> actual_height=118
+--- after truncate_to_height(118) ---
+chain_height=Some(118)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=119) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+rescan_summary=ScanSummary { scanned_range: BlockHeight(119)..BlockHeight(121), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+--- after rescan ---
+chain_height=Some(120)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=121) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+
+--- Attempt re-propose right after replacement chain (before tx expiry_height) ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(10010000) })
+chain_height=Some(120)
+ironwood_balance={spendable:0, locked:0, change_pending:39990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=121) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=None expiry_height=Some(239)
+
+--- Spend tx is still unmined & unexpired (expiry_height=239); mining 120 block(s) to pass tx expiry_height ---
+scan_cached_blocks blocks=120 summary=ScanSummary { scanned_range: BlockHeight(121)..BlockHeight(241), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(240)
+ironwood_balance={spendable:39990000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=241) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 2) value=39990000 height=Some(139)
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) action=1 value=39990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) expiry_height=Some(239)
+
+--- Re-propose AFTER unmined tx expiry_height passed ---
+propose_transfer=OK steps=1 fee=Zatoshis(10000) locked_inputs=Some(1)
+chain_height=Some(240)
+ironwood_balance={spendable:0, locked:39990000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=241) count=0
+sql.transactions:
+  tx id_tx=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) expiry_height=Some(239) min_observed_height=Some(119)
+sql.ironwood_received_notes:
+  note id=1 txid=e287e4b18701c40dfe2cec438639cf11aa4a971fc579fde61d4cf7cc29881463 mined_height=Some(113) action=1 value=50000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) action=1 value=39990000 lock_expiry_height=Some(246) lock_owner=Some("6f776e6572533442000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=05e5f39247801f110e53c33ace29a4ee330c5049ef21082c5282619cfab9ed42 mined_height=Some(139) expiry_height=Some(239)
+
+
+========================================================================
+S5: Reorg Receiving Block of Locked Note While Send Tx Unmined
+========================================================================
+--- Resetting fresh regtest stack for clean S5 ---
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 2 to target 112 (tip: 112, batch size: 1000, throttle: 0ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 112/112 (100.0%) | Req: 113 | Speed: 93.8 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(112):
+  Wallet Ironwood Root:  e87888f9360247d698fdc73dcfd21ed80d389e5b88cbba2f9fe5ba43409ffb37
+  Remote ironwoodTree:   01a7963d46e234ce6103e1a890e824afe8bbf9ba9aea84450803cd959259a61023001f01d722096659c839c4a41fcd68b7a78793323d37c962ca8e765d20bff4d593ea3d015a376d3a0ea166ef36e0497ed5d166803d85b141bb676d6f4821ba6e93f38633015731d4c68ef8689f852868152be6bfa48e00edd4d2dbd28746cc3e235bbcc610000145a8c26b22ea33312a385228db7c099b9b2bc19a468c4fdd78524d70a422da190190f24e80010f89c9a6e873110337ae85609129e26e19406c1c6c6093a628631800000000000000000000000000000000000000000000000000
+  Derived Remote Root:   e87888f9360247d698fdc73dcfd21ed80d389e5b88cbba2f9fe5ba43409ffb37
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+Funded S5 note txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 block=018a999316cee8d30ac0ef8e75234d171bbee4e31d89e62219a8bb99b13f85bc height=113 value=20000000
+--- Scanning S5 init into db5a (advisory lock case) & db5b (unmined create_proposed_transactions case) ---
+--- S5A: Acquire advisory OutputLockStore lock (for_blocks=10) before invalidating receiving block ---
+propose_transfer=OK steps=1 fee=Zatoshis(10000) locked_inputs=Some(1)
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:20000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533541000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- S5B: Build unmined spend tx via create_proposed_transactions (not broadcast / not mined) before invalidating receiving block ---
+propose_transfer=OK lock_req=ownerS5B steps=1 fee=Zatoshis(10000)
+--- state after propose_transfer (before create_proposed_transactions) ---
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:20000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533542000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+built_tx txid_display=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a tx_version=V6 expiry_height=234 raw_bytes=9166
+--- state after create_proposed_transactions ---
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:0, change_pending:14990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234) min_observed_height=Some(114)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) action=1 value=20000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None action=0 value=14990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234)
+
+--- Calling Zebra invalidateblock("018a999316cee8d30ac0ef8e75234d171bbee4e31d89e62219a8bb99b13f85bc") on receiving block ---
+invalidateblock(B_recv) result: null
+zebra getblockchaininfo: {"blocks":112,"bestblockhash":"234adef330b8904f4be7f60246aa5a3713804090b9e774eddda6e936d6cf4a78"}
+zebra getrawmempool: []
+--- Mining 2 replacement blocks after invalidateblock(B_recv) ---
+S5 replacement block height=113 hash=ea8c36e0cb4d5f9c17ac098ea4991f1e9ef76493b727d34bbea28135ca25551e txs=["15e38c97481556653ef81a01e7e326d7f2253e8d7e817fd4156cc124f51e888c"]
+S5 replacement block height=114 hash=b24fda0dd625da6234bc6457a4c86b6e848ba132e48043438ba194e23e2a7908 txs=["5edf6be96c1dcb932685567bbd75be75881d5ec80928332de177e878072d5e75"]
+
+--- S5A: truncate_to_height(112) + rescan replacement chain (advisory OutputLockStore lock) ---
+--- before truncate_to_height(112) ---
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:20000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533541000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+truncate_to_height(112) -> actual_height=112
+--- after truncate_to_height(112) ---
+chain_height=Some(112)
+ironwood_balance={spendable:0, locked:0, change_pending:0, pending_spendability:20000000}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=113) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533541000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+rescan_summary=ScanSummary { scanned_range: BlockHeight(113)..BlockHeight(115), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+--- after rescan ---
+chain_height=Some(114)
+ironwood_balance={spendable:0, locked:0, change_pending:0, pending_spendability:20000000}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=115) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533541000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+--- S5A: lock-propose after receiving-block reorg ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(5010000) })
+chain_height=Some(114)
+ironwood_balance={spendable:0, locked:0, change_pending:0, pending_spendability:20000000}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815"), pool: Shielded(Ironwood), output_index: 1 }]
+select_spendable_notes(Exclude, target=115) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=Some(124) lock_owner=Some("6f776e6572533541000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+
+
+--- S5B: truncate_to_height(112) + rescan replacement chain (unmined spend tx from create_proposed_transactions) ---
+--- before truncate_to_height(112) ---
+chain_height=Some(113)
+ironwood_balance={spendable:0, locked:0, change_pending:14990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=114) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234) min_observed_height=Some(114)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(113) action=1 value=20000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None action=0 value=14990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234)
+truncate_to_height(112) -> actual_height=112
+--- after truncate_to_height(112) ---
+chain_height=Some(112)
+ironwood_balance={spendable:0, locked:0, change_pending:14990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=113) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234) min_observed_height=Some(114)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None action=0 value=14990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234)
+rescan_summary=ScanSummary { scanned_range: BlockHeight(113)..BlockHeight(115), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+--- after rescan ---
+chain_height=Some(114)
+ironwood_balance={spendable:0, locked:0, change_pending:14990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=115) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234) min_observed_height=Some(114)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None action=0 value=14990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234)
+
+
+=== S4B: Unbroadcast/Dropped Spend Tx Expiry (121 blocks without re-mining) ===
+--- S5B: lock-propose after receiving-block reorg ---
+propose_transfer=ERR(InsufficientFunds { available: Zatoshis(0), required: Zatoshis(5010000) })
+chain_height=Some(114)
+ironwood_balance={spendable:0, locked:0, change_pending:14990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=115) count=0
+sql.transactions:
+  tx id_tx=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None expiry_height=None min_observed_height=Some(113)
+  tx id_tx=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234) min_observed_height=Some(114)
+sql.ironwood_received_notes:
+  note id=1 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=None action=1 value=20000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None action=0 value=14990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=5bd196952e3974f6e70305fb7343322ea6091b455afbd0245c9e6c4387ec971a mined_height=None expiry_height=Some(234)
+
+
+========================================================================
+S4B: Verify Unmined Spend Tx Expiry When Never Mined on Replacement Chain
+========================================================================
+[Sync] (http://127.0.0.1:39067) (local) Starting sync from height 113 to target 114 (tip: 114, batch size: 1000, throttle: 0ms)...
+[Sync] (http://127.0.0.1:39067) (local) Height: 114/114 (100.0%) | Req: 4 | Speed: 48.8 blocks/s
+[Sync] (http://127.0.0.1:39067) (local) Verified against GetTreeState(114):
+  Wallet Ironwood Root:  9156f0a219c6cac4f64a0de2391362e78d4d62664d10d491988f44d9ac26ab3f
+  Remote ironwoodTree:   01447ce83968a7097bebd901081b37543135ff0c86284920c858345a758f5d0039001f00000001bad944d64c145fb4d10a9ef6068085134cc5fd462c59258236c865e6183f380e0145a8c26b22ea33312a385228db7c099b9b2bc19a468c4fdd78524d70a422da190190f24e80010f89c9a6e873110337ae85609129e26e19406c1c6c6093a628631800000000000000000000000000000000000000000000000000
+  Derived Remote Root:   9156f0a219c6cac4f64a0de2391362e78d4d62664d10d491988f44d9ac26ab3f
+[send] (http://127.0.0.1:39067) (local) Anchor verification is single-source. No secondary verification endpoints configured.
+--- S4B: build spend tx via create_proposed_transactions (not broadcast / stays unmined) ---
+propose_transfer=OK lock_req=owner4b steps=1 fee=Zatoshis(10000)
+--- state after propose_transfer (before create_proposed_transactions) ---
+chain_height=Some(115)
+ironwood_balance={spendable:0, locked:30000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52"), pool: Shielded(Ironwood), output_index: 0 }]
+select_spendable_notes(Exclude, target=116) count=0
+sql.transactions:
+  tx id_tx=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) expiry_height=None min_observed_height=Some(115)
+sql.ironwood_received_notes:
+  note id=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) action=0 value=30000000 lock_expiry_height=Some(121) lock_owner=Some("6f776e6572346200000000000000000000000000000000000000000000000000")
+sql.ironwood_received_note_spends:
+  (none)
+built_tx txid_display=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd tx_version=V6 expiry_height=236 raw_bytes=9166
+--- state after create_proposed_transactions ---
+chain_height=Some(115)
+ironwood_balance={spendable:0, locked:0, change_pending:24990000, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=116) count=0
+sql.transactions:
+  tx id_tx=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) expiry_height=None min_observed_height=Some(115)
+  tx id_tx=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236) min_observed_height=Some(116)
+sql.ironwood_received_notes:
+  note id=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) action=0 value=30000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None action=0 value=24990000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236)
+
+--- S4B: mining 122 empty blocks to pass tx expiry_height=236 ---
+scan_cached_blocks blocks=122 summary=ScanSummary { scanned_range: BlockHeight(116)..BlockHeight(238), spent_sapling_note_count: 0, received_sapling_note_count: 0, spent_orchard_note_count: 0, received_orchard_note_count: 0 }
+chain_height=Some(237)
+ironwood_balance={spendable:50000000, locked:0, change_pending:0, pending_spendability:0}
+get_locked_outputs count=0 items=[]
+select_spendable_notes(Exclude, target=238) count=2
+  selectable ref=ReceivedNoteId(Ironwood, 1) value=30000000 height=Some(115)
+  selectable ref=ReceivedNoteId(Ironwood, 3) value=20000000 height=Some(127)
+sql.transactions:
+  tx id_tx=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) expiry_height=None min_observed_height=Some(115)
+  tx id_tx=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236) min_observed_height=Some(116)
+  tx id_tx=3 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(127) expiry_height=None min_observed_height=Some(127)
+sql.ironwood_received_notes:
+  note id=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) action=0 value=30000000 lock_expiry_height=None lock_owner=None
+  note id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None action=0 value=24990000 lock_expiry_height=None lock_owner=None
+  note id=3 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(127) action=1 value=20000000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236)
+
+--- S4B: re-propose on note txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 after tx expiry_height=236 passed ---
+propose_transfer=OK steps=1 fee=Zatoshis(10000) locked_inputs=Some(1)
+chain_height=Some(237)
+ironwood_balance={spendable:20000000, locked:30000000, change_pending:0, pending_spendability:0}
+get_locked_outputs count=1 items=[OutputRef { txid: TxId("1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52"), pool: Shielded(Ironwood), output_index: 0 }]
+select_spendable_notes(Exclude, target=238) count=1
+  selectable ref=ReceivedNoteId(Ironwood, 3) value=20000000 height=Some(127)
+sql.transactions:
+  tx id_tx=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) expiry_height=None min_observed_height=Some(115)
+  tx id_tx=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236) min_observed_height=Some(116)
+  tx id_tx=3 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(127) expiry_height=None min_observed_height=Some(127)
+sql.ironwood_received_notes:
+  note id=1 txid=1bc534499a4a472f251394455af5e8a743644cfbeaaed0b3f7e814a3f2adea52 mined_height=Some(115) action=0 value=30000000 lock_expiry_height=Some(243) lock_owner=Some("6f776e657234625f616674657200000000000000000000000000000000000000")
+  note id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None action=0 value=24990000 lock_expiry_height=None lock_owner=None
+  note id=3 txid=4827d6559832ac0b3b9ee0a146a4bf03ef658e563df82114076bdacfd8261815 mined_height=Some(127) action=1 value=20000000 lock_expiry_height=None lock_owner=None
+sql.ironwood_received_note_spends:
+  spend note_id=1 tx_id=2 txid=b84693854da4b56986837846fb5599f84df5837965fa777dc448349589aaa3dd mined_height=None expiry_height=Some(236)
+
+
+=== DONE ===
