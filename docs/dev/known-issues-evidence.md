@@ -47,7 +47,7 @@ Details of running Zallet v0.1.0-beta.4 paired directly with Zebra 7.0.0 on NU7 
 
 ## 5. Full Stack Indexer Reference
 
-In Tier 3 (`zcash-dev regtest up --stack full`), the light-client gRPC indexer on port 39067 is `electriccoinco/lightwalletd@sha256:75e5742df686094556abef66e69c37bc114de23a0706712aee324f332ca52951` (reports v0.6.2 via GetLightdInfo), not Zaino. Zebra runs on 39232 and Zallet runs on 8182. Coexistence verification (`packages/core/tests/logs/regtest_full_live.log`) asserts `EXPECTED_INDEXER_VENDOR="ECC LightWalletD"` via `GetLightdInfo`.
+In Tier 3 (`zcash-dev regtest up --stack full`), the light-client gRPC indexer on port 39067 is `electriccoinco/lightwalletd:v0.6.3@sha256:40d72a159150e152e099f888c154077273babb21ade60b2281ab932b7d2c752e` (reports v0.6.3 via GetLightdInfo), not Zaino. Zebra runs on 39232 and Zallet runs on 8182. Coexistence verification (`packages/core/tests/logs/regtest_full_live.log`) asserts `EXPECTED_INDEXER_VENDOR="ECC LightWalletD"` via `GetLightdInfo`.
 
 This is also documented in `docs/src/reference/ports.md:15,101-103` and `docs/src/ch03-concepts.md:43,49`.
 
