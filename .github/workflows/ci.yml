@@ -194,6 +194,9 @@ jobs:
           pnpm --filter zcash-dev test
           pnpm --filter @zcash-app/dashboard test
 
+      - name: Checkout example tests
+        run: pnpm --filter example-checkout test
+
       - name: Install pinned mdBook (v0.5.4), mdbook-linkcheck2 (v0.13.0) & mdbook-mermaid (v0.17.1)
         run: |
           MDBOOK_VERSION="v0.5.4"
