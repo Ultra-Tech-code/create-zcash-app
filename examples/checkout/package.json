@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node checkout.mjs"
+    "start": "node checkout.mjs",
+    "test": "node --test *.test.mjs"
   },
   "dependencies": {
     "@zcash-app/sdk": "workspace:*"
