@@ -11,7 +11,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { createClient, accountFromUfvk, accountFromMnemonic, detectIncoming, reverseTxid } from '@zcash-app/sdk';
+import { accountFromMnemonic } from '@zcash-app/sdk';
+import { CheckoutService } from './checkout-service.mjs';
+
+export { CheckoutService };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,84 +22,6 @@ const devCliPath = path.resolve(__dirname, '../../packages/dev/dist/cli.js');
 
 const ENDPOINT = process.env.ZCASH_ENDPOINT || '127.0.0.1:39067';
 const NETWORK = process.env.ZCASH_NETWORK || 'regtest';
-
-/**
- * @typedef {Object} Order
- * @property {string} id
- * @property {number} diversifierIndex
- * @property {string} paymentAddress
- * @property {bigint} amountZatoshis
- * @property {'PENDING' | 'DETECTED' | 'PAID'} status
- * @property {string} [txid]
- * @property {number} [confirmations]
- * @property {number} [detectedHeight]
- */
-
-export class CheckoutService {
-  constructor(ufvkOrMnemonic, network = NETWORK, endpoint = ENDPOINT) {
-    this.network = network;
-    this.endpoint = endpoint;
-    this.client = createClient({ endpoint, network });
-
-    if (ufvkOrMnemonic.startsWith('uview')) {
-      this.account = accountFromUfvk(ufvkOrMnemonic, network);
-    } else {
-      this.account = accountFromMnemonic(ufvkOrMnemonic, 0, network);
-    }
-
-    this.orders = new Map();
-    this.nextDiversifier = 1;
-  }
-
-  createOrder(orderId, amountZatoshis) {
-    const diversifierIndex = this.nextDiversifier++;
-    const paymentAddress = this.account.getUnifiedAddress(diversifierIndex);
-
-    const order = {
-      id: orderId,
-      diversifierIndex,
-      paymentAddress,
-      amountZatoshis: BigInt(amountZatoshis),
-      status: 'PENDING',
-    };
-
-    this.orders.set(orderId, order);
-    return order;
-  }
-
-  async checkOrder(orderId, requiredConfs = 1) {
-    const order = this.orders.get(orderId);
-    if (!order) throw new Error(`Order ${orderId} not found`);
-    if (order.status === 'PAID') return order;
-
-    const info = await this.client.getInfo();
-    const currentHeight = Number(info.blockHeight);
-
-    const { notes } = await detectIncoming(this.client, this.account);
-
-    for (const note of notes) {
-      if (note.value >= order.amountZatoshis) {
-        const confs = currentHeight >= note.height ? currentHeight - note.height + 1 : 0;
-        order.txid = note.txid;
-        order.detectedHeight = note.height;
-        order.confirmations = confs;
-
-        if (confs >= requiredConfs) {
-          order.status = 'PAID';
-        } else {
-          order.status = 'DETECTED';
-        }
-        break;
-      }
-    }
-
-    return order;
-  }
-
-  async close() {
-    await this.client.close();
-  }
-}
 
 function formatZec(zatoshis) {
   const z = BigInt(zatoshis);
