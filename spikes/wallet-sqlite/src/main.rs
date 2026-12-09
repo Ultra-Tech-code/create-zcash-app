@@ -12,15 +12,18 @@ use sapling::prover::{OutputProver, SpendProver};
 use shardtree::error::ShardTreeError;
 use zcash_address::ZcashAddress;
 use zcash_client_backend::data_api::chain::{BlockSource, error as chain_error, scan_cached_blocks};
+use zcash_client_backend::data_api::locking::LockRequest;
 use zcash_client_backend::data_api::wallet::{
     ConfirmationsPolicy, SpendingKeys, create_pczt_from_proposal, create_proposed_transactions,
-    extract_and_store_transaction_from_pczt, input_selection::{GreedyInputSelector, LockFilter, SpendPolicy},
+    extract_and_store_transaction_from_pczt,
+    input_selection::{GreedyInputSelector, LockFilter, LockedInputPolicy, SpendPolicy},
     propose_transfer,
 };
 use zcash_client_backend::data_api::{
-    Account as _, AccountBirthday, AccountPurpose, InputSource, TargetValue, WalletCommitmentTrees, WalletRead,
-    WalletWrite,
+    Account as _, AccountBirthday, AccountPurpose, InputSource, OutputLockStore, TargetValue,
+    WalletCommitmentTrees, WalletRead, WalletWrite,
 };
+use zcash_client_backend::wallet::{LockOwner, OutputRef};
 use zcash_client_backend::fees::standard::MultiOutputChangeStrategy;
 use zcash_client_backend::fees::{DustOutputPolicy, SplitPolicy, StandardFeeRule};
 use zcash_client_backend::proto::compact_formats::CompactBlock;
@@ -280,6 +283,167 @@ fn dump_wallet_state(
         println!("sqlite_account_has_spend_key={:?}", has_spend_key);
     }
     let _ = params;
+}
+
+fn owner_from_tag(tag: &str) -> LockOwner {
+    let mut b = [0u8; 32];
+    let src = tag.as_bytes();
+    let n = src.len().min(32);
+    b[..n].copy_from_slice(&src[..n]);
+    LockOwner::new(b)
+}
+
+fn to_display_txid(mut raw: Vec<u8>) -> String {
+    raw.reverse();
+    hex::encode(raw)
+}
+
+fn dump_lock_state(
+    db: &mut WalletDb<Connection, LocalNetwork, SystemClock, rand::rngs::ThreadRng>,
+    db_path: &PathBuf,
+    account_uuid: AccountUuid,
+) {
+    let tip = db.chain_height().ok().flatten();
+    println!("chain_height={:?}", tip.map(u32::from));
+
+    match db.get_wallet_summary(ConfirmationsPolicy::MIN) {
+        Ok(Some(sum)) => {
+            if let Some(bal) = sum.account_balances().get(&account_uuid) {
+                println!(
+                    "ironwood_balance={{spendable:{}, locked:{}, change_pending:{}, pending_spendability:{}}}",
+                    bal.ironwood_balance().spendable_value().into_u64(),
+                    bal.ironwood_balance().locked_value().into_u64(),
+                    bal.ironwood_balance().change_pending_confirmation().into_u64(),
+                    bal.ironwood_balance().value_pending_spendability().into_u64(),
+                );
+            } else {
+                println!("ironwood_balance=MISSING_ACCOUNT");
+            }
+        }
+        Ok(None) => println!("get_wallet_summary=None"),
+        Err(e) => println!("get_wallet_summary=ERR({:?})", e),
+    }
+
+    match db.get_locked_outputs(account_uuid) {
+        Ok(locked) => println!("get_locked_outputs count={} items={:?}", locked.len(), locked),
+        Err(e) => println!("get_locked_outputs=ERR({:?})", e),
+    }
+
+    let target_h = db
+        .get_target_and_anchor_heights(std::num::NonZeroU32::MIN)
+        .ok()
+        .flatten()
+        .map(|(t, _)| t)
+        .unwrap_or_else(|| zcash_client_backend::data_api::wallet::TargetHeight::from(BlockHeight::from_u32(1)));
+    let spendable_excl = db.select_spendable_notes(
+        account_uuid,
+        TargetValue::AtLeast(Zatoshis::const_from_u64(100_000_000_000)),
+        &[ShieldedPool::Ironwood],
+        target_h,
+        ConfirmationsPolicy::MIN,
+        &[],
+        LockFilter::Policy(&LockedInputPolicy::Exclude),
+    );
+    match spendable_excl {
+        Ok(notes) => {
+            println!("select_spendable_notes(Exclude, target={}) count={}", u32::from(target_h), notes.ironwood().len());
+            for n in notes.ironwood() {
+                println!(
+                    "  selectable ref={:?} value={} height={:?}",
+                    n.internal_note_id(),
+                    n.note().value().inner(),
+                    n.mined_height().map(u32::from),
+                );
+            }
+        }
+        Err(e) => println!("select_spendable_notes(Exclude)=ERR({:?})", e),
+    }
+
+    if let Ok(raw_conn) = Connection::open(db_path) {
+        println!("sql.transactions:");
+        if let Ok(mut stmt) = raw_conn.prepare(
+            "SELECT id_tx, txid, mined_height, expiry_height, min_observed_height FROM transactions ORDER BY id_tx",
+        ) {
+            let mut rows = stmt.query([]).unwrap();
+            while let Some(r) = rows.next().unwrap() {
+                let id_tx: i64 = r.get(0).unwrap();
+                let txid: Vec<u8> = r.get(1).unwrap();
+                let mined_h: Option<u32> = r.get(2).unwrap();
+                let exp_h: Option<u32> = r.get(3).unwrap();
+                let min_obs: Option<u32> = r.get(4).unwrap();
+                println!(
+                    "  tx id_tx={} txid={} mined_height={:?} expiry_height={:?} min_observed_height={:?}",
+                    id_tx,
+                    to_display_txid(txid),
+                    mined_h,
+                    exp_h,
+                    min_obs,
+                );
+            }
+        }
+
+        println!("sql.ironwood_received_notes:");
+        match raw_conn.prepare(
+            "SELECT rn.id, t.txid, t.mined_height, rn.action_index, rn.value, rn.lock_expiry_height, rn.lock_owner
+             FROM ironwood_received_notes rn
+             JOIN transactions t ON t.id_tx = rn.transaction_id
+             ORDER BY rn.id",
+        ) {
+            Ok(mut stmt) => {
+                let mut rows = stmt.query([]).unwrap();
+                while let Some(r) = rows.next().unwrap() {
+                    let id_note: i64 = r.get(0).unwrap();
+                    let txid: Vec<u8> = r.get(1).unwrap();
+                    let mined_h: Option<u32> = r.get(2).unwrap();
+                    let action_idx: u32 = r.get(3).unwrap();
+                    let val: u64 = r.get(4).unwrap();
+                    let lock_exp: Option<u32> = r.get(5).unwrap();
+                    let lock_owner: Option<Vec<u8>> = r.get(6).unwrap();
+                    println!(
+                        "  note id={} txid={} mined_height={:?} action={} value={} lock_expiry_height={:?} lock_owner={:?}",
+                        id_note,
+                        to_display_txid(txid),
+                        mined_h,
+                        action_idx,
+                        val,
+                        lock_exp,
+                        lock_owner.map(hex::encode),
+                    );
+                }
+            }
+            Err(e) => println!("  ERR: {}", e),
+        }
+
+        println!("sql.ironwood_received_note_spends:");
+        if let Ok(mut stmt) = raw_conn.prepare(
+            "SELECT s.ironwood_received_note_id, s.transaction_id, t.txid, t.mined_height, t.expiry_height
+             FROM ironwood_received_note_spends s
+             JOIN transactions t ON t.id_tx = s.transaction_id
+             ORDER BY s.ironwood_received_note_id, s.transaction_id",
+        ) {
+            let mut rows = stmt.query([]).unwrap();
+            let mut count = 0;
+            while let Some(r) = rows.next().unwrap() {
+                count += 1;
+                let nid: i64 = r.get(0).unwrap();
+                let tid: i64 = r.get(1).unwrap();
+                let txid: Vec<u8> = r.get(2).unwrap();
+                let mined_h: Option<u32> = r.get(3).unwrap();
+                let exp_h: Option<u32> = r.get(4).unwrap();
+                println!(
+                    "  spend note_id={} tx_id={} txid={} mined_height={:?} expiry_height={:?}",
+                    nid,
+                    tid,
+                    to_display_txid(txid),
+                    mined_h,
+                    exp_h,
+                );
+            }
+            if count == 0 {
+                println!("  (none)");
+            }
+        }
+    }
 }
 
 fn main() -> Result<(), String> {
@@ -565,6 +729,283 @@ fn main() -> Result<(), String> {
 
             println!("=== AFTER RESCAN ===");
             dump_wallet_state(&mut db, &db_path, account_uuid, &params);
+            Ok(())
+        }
+        "dump-locks" => {
+            // dump-locks <db_path>
+            if args.len() < 3 {
+                return Err("dump-locks <db_path>".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let account_ids = db.get_account_ids().map_err(|e| format!("get_account_ids: {:?}", e))?;
+            let account_uuid = *account_ids.first().ok_or("no account")?;
+            dump_lock_state(&mut db, &db_path, account_uuid);
+            Ok(())
+        }
+        "scan-range" => {
+            // scan-range <db_path> <blocks_bin> <ts_height> <ts_hash> <ts_time> <ts_sapling> <ts_orchard> <ts_ironwood>
+            if args.len() < 10 {
+                return Err("scan-range needs 8 args".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let blocks_bin = PathBuf::from(&args[3]);
+            let ts = parse_treestate_args(&args, 4)?;
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let account_ids = db.get_account_ids().map_err(|e| format!("get_account_ids: {:?}", e))?;
+            let account_uuid = *account_ids.first().ok_or("no account")?;
+            let bs = MemBlockSource::from_bin_file(&blocks_bin)?;
+            let max_h = bs
+                .blocks
+                .last()
+                .map(|b| BlockHeight::from_u32(b.height as u32))
+                .ok_or("empty blocks_bin")?;
+            db.update_chain_tip(max_h)
+                .map_err(|e| format!("update_chain_tip: {:?}", e))?;
+            let from_state = ts.to_chain_state().map_err(|e| format!("to_chain_state: {:?}", e))?;
+            let from_height = from_state.block_height() + 1;
+            let scan_summary = scan_cached_blocks(
+                &params,
+                &bs,
+                &mut db,
+                from_height,
+                &from_state,
+                bs.blocks.len(),
+            )
+            .map_err(|e| format!("scan_cached_blocks: {:?}", e))?;
+            println!("scan_cached_blocks blocks={} summary={:?}", bs.blocks.len(), scan_summary);
+            dump_lock_state(&mut db, &db_path, account_uuid);
+            Ok(())
+        }
+        "lock-propose" => {
+            // lock-propose <db_path> <to_addr> <amount_zat> <owner_tag|none> <for_blocks>
+            if args.len() < 7 {
+                return Err("lock-propose <db_path> <to_addr> <amount_zat> <owner_tag|none> <for_blocks>".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let to_str = &args[3];
+            let amount_zat: u64 = args[4].parse().map_err(|e| format!("amount: {}", e))?;
+            let owner_tag = &args[5];
+            let for_blocks: u32 = args[6].parse().map_err(|e| format!("for_blocks: {}", e))?;
+
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let account_ids = db.get_account_ids().map_err(|e| format!("get_account_ids: {:?}", e))?;
+            let account_uuid = *account_ids.first().ok_or("no account")?;
+            let to_addr = ZcashAddress::try_from_encoded(to_str).map_err(|e| format!("addr: {:?}", e))?;
+            let payment = Payment::without_memo(to_addr, Zatoshis::from_u64(amount_zat).map_err(|_| "amt")?);
+            let req = TransactionRequest::new(vec![payment]).map_err(|e| format!("req: {:?}", e))?;
+            let selector = GreedyInputSelector::new();
+            let change_strategy = MultiOutputChangeStrategy::new(
+                StandardFeeRule::Zip317,
+                None,
+                ShieldedPool::Ironwood,
+                DustOutputPolicy::default(),
+                SplitPolicy::single_output(),
+            );
+            let lock_req = if owner_tag == "none" {
+                None
+            } else {
+                Some(LockRequest::new(owner_from_tag(owner_tag), for_blocks))
+            };
+            let prop_res = propose_transfer::<_, _, _, _, SqliteClientError>(
+                &mut db,
+                &params,
+                account_uuid,
+                &selector,
+                &change_strategy,
+                req,
+                ConfirmationsPolicy::MIN,
+                &SpendPolicy::default(),
+                lock_req,
+                None,
+            );
+            match &prop_res {
+                Ok(p) => {
+                    println!(
+                        "propose_transfer=OK steps={} fee={:?} locked_inputs={:?}",
+                        p.steps().len(),
+                        p.steps().first().balance().fee_required(),
+                        p.steps().first().shielded_inputs().map(|s| s.notes().len()),
+                    );
+                }
+                Err(e) => {
+                    println!("propose_transfer=ERR({:?})", e);
+                }
+            }
+            dump_lock_state(&mut db, &db_path, account_uuid);
+            Ok(())
+        }
+        "try-lock" => {
+            // try-lock <db_path> <txid_display_hex> <action_index> <owner_tag> <expiry_height>
+            if args.len() < 7 {
+                return Err("try-lock <db_path> <txid_display_hex> <action_index> <owner_tag> <expiry_height>".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let mut txid_bytes = hex::decode(&args[3]).map_err(|e| format!("txid hex: {}", e))?;
+            txid_bytes.reverse();
+            let txid_arr: [u8; 32] = txid_bytes.try_into().map_err(|_| "txid len != 32")?;
+            let action_idx: u32 = args[4].parse().map_err(|e| format!("action_idx: {}", e))?;
+            let owner = owner_from_tag(&args[5]);
+            let exp_h: u32 = args[6].parse().map_err(|e| format!("expiry_height: {}", e))?;
+
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let out_ref = OutputRef::new(
+                zcash_primitives::transaction::TxId::from_bytes(txid_arr),
+                zcash_protocol::PoolType::Shielded(ShieldedPool::Ironwood),
+                action_idx,
+            );
+            let res = db.lock_outputs(&[out_ref], owner, BlockHeight::from_u32(exp_h));
+            println!("lock_outputs(owner={}, expiry={})={:?}", &args[5], exp_h, res);
+            Ok(())
+        }
+        "spend-tx" => {
+            // spend-tx <db_path> <mnemonic> <to_addr> <amount_zat> <out_raw_tx_hex> <owner_tag|none> <for_blocks>
+            if args.len() < 9 {
+                return Err("spend-tx needs 7 args".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let mnemonic_phrase = &args[3];
+            let to_str = &args[4];
+            let amount_zat: u64 = args[5].parse().map_err(|e| format!("amount: {}", e))?;
+            let out_tx_path = PathBuf::from(&args[6]);
+            let owner_tag = &args[7];
+            let for_blocks: u32 = args[8].parse().map_err(|e| format!("for_blocks: {}", e))?;
+
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let account_ids = db.get_account_ids().map_err(|e| format!("get_account_ids: {:?}", e))?;
+            let account_uuid = *account_ids.first().ok_or("no account")?;
+
+            let to_addr = ZcashAddress::try_from_encoded(to_str).map_err(|e| format!("addr: {:?}", e))?;
+            let payment = Payment::without_memo(to_addr, Zatoshis::from_u64(amount_zat).map_err(|_| "amt")?);
+            let req = TransactionRequest::new(vec![payment]).map_err(|e| format!("req: {:?}", e))?;
+            let selector = GreedyInputSelector::new();
+            let change_strategy = MultiOutputChangeStrategy::new(
+                StandardFeeRule::Zip317,
+                None,
+                ShieldedPool::Ironwood,
+                DustOutputPolicy::default(),
+                SplitPolicy::single_output(),
+            );
+            let lock_req = if owner_tag == "none" {
+                None
+            } else {
+                Some(LockRequest::new(owner_from_tag(owner_tag), for_blocks))
+            };
+            let proposal = propose_transfer::<_, _, _, _, SqliteClientError>(
+                &mut db,
+                &params,
+                account_uuid,
+                &selector,
+                &change_strategy,
+                req,
+                ConfirmationsPolicy::MIN,
+                &SpendPolicy::default(),
+                lock_req,
+                None,
+            )
+            .map_err(|e| format!("propose_transfer: {:?}", e))?;
+            println!("propose_transfer=OK lock_req={} steps={} fee={:?}", owner_tag, proposal.steps().len(), proposal.steps().first().balance().fee_required());
+
+            if owner_tag != "none" {
+                println!("--- state after propose_transfer (before create_proposed_transactions) ---");
+                dump_lock_state(&mut db, &db_path, account_uuid);
+            }
+
+            let mnemonic = <Mnemonic<English>>::from_phrase(mnemonic_phrase)
+                .map_err(|e| format!("mnemonic: {:?}", e))?;
+            let seed = mnemonic.to_seed("");
+            let usk = UnifiedSpendingKey::from_seed(&params, &seed, AccountId::ZERO)
+                .map_err(|e| format!("USK: {:?}", e))?;
+            let sks = SpendingKeys::from_unified_spending_key(usk);
+            let mut rng = rand::rng();
+            let txids = create_proposed_transactions::<_, _, std::convert::Infallible, _, std::convert::Infallible, _>(
+                &mut db,
+                &params,
+                &SystemClock,
+                &mut rng,
+                &DummySaplingProver,
+                &DummySaplingProver,
+                &sks,
+                OvkPolicy::Sender,
+                &proposal,
+                None,
+            )
+            .map_err(|e| format!("create_proposed_transactions: {:?}", e))?;
+            let txid = *txids.first();
+            let tx = db
+                .get_transaction(txid)
+                .map_err(|e| format!("get_transaction: {:?}", e))?
+                .ok_or("stored tx missing")?;
+            let mut raw = Vec::new();
+            tx.write(&mut raw).map_err(|e| format!("tx.write: {}", e))?;
+            std::fs::write(&out_tx_path, hex::encode(&raw)).map_err(|e| format!("write hex: {}", e))?;
+
+            let mut disp = *txid.as_ref();
+            disp.reverse();
+            println!(
+                "built_tx txid_display={} tx_version={:?} expiry_height={} raw_bytes={}",
+                hex::encode(disp),
+                tx.version(),
+                u32::from(tx.expiry_height()),
+                raw.len(),
+            );
+            println!("--- state after create_proposed_transactions ---");
+            dump_lock_state(&mut db, &db_path, account_uuid);
+            Ok(())
+        }
+        "truncate-only" => {
+            // truncate-only <db_path> <truncate_height> [<blocks_bin> <ts_height> <ts_hash> <ts_time> <ts_sapling> <ts_orchard> <ts_ironwood>]
+            if args.len() < 4 {
+                return Err("truncate-only <db_path> <truncate_height> [...]".to_string());
+            }
+            let db_path = PathBuf::from(&args[2]);
+            let trunc_h: u32 = args[3].parse().map_err(|e| format!("trunc_h: {}", e))?;
+            let mut db = WalletDb::for_path(&db_path, params, SystemClock, rand::rng())
+                .map_err(|e| format!("open WalletDb: {}", e))?;
+            let account_ids = db.get_account_ids().map_err(|e| format!("get_account_ids: {:?}", e))?;
+            let account_uuid = *account_ids.first().ok_or("no account")?;
+
+            println!("--- before truncate_to_height({}) ---", trunc_h);
+            dump_lock_state(&mut db, &db_path, account_uuid);
+
+            let actual_h = db
+                .truncate_to_height(BlockHeight::from_u32(trunc_h))
+                .map_err(|e| format!("truncate_to_height: {:?}", e))?;
+            println!("truncate_to_height({}) -> actual_height={}", trunc_h, u32::from(actual_h));
+
+            println!("--- after truncate_to_height({}) ---", trunc_h);
+            dump_lock_state(&mut db, &db_path, account_uuid);
+
+            if args.len() >= 11 {
+                let blocks_bin = PathBuf::from(&args[4]);
+                let ts = parse_treestate_args(&args, 5)?;
+                let bs = MemBlockSource::from_bin_file(&blocks_bin)?;
+                let max_h = bs
+                    .blocks
+                    .last()
+                    .map(|b| BlockHeight::from_u32(b.height as u32))
+                    .unwrap_or(actual_h);
+                db.update_chain_tip(max_h)
+                    .map_err(|e| format!("update_chain_tip: {:?}", e))?;
+                let from_state = ts.to_chain_state().map_err(|e| format!("to_chain_state: {:?}", e))?;
+                let scan_res = scan_cached_blocks(
+                    &params,
+                    &bs,
+                    &mut db,
+                    from_state.block_height() + 1,
+                    &from_state,
+                    bs.blocks.len(),
+                )
+                .map_err(|e| format!("rescan: {:?}", e))?;
+                println!("rescan_summary={:?}", scan_res);
+                println!("--- after rescan ---");
+                dump_lock_state(&mut db, &db_path, account_uuid);
+            }
             Ok(())
         }
         other => Err(format!("unknown cmd: {}", other)),
