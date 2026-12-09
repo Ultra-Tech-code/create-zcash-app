@@ -33,9 +33,10 @@ pnpm --filter zcash-dev build
 pnpm --filter create-zcash-app build
 pnpm --filter zcash-dev test
 
-echo "=== [6/8] Running Dashboard Tests ==="
-# Test dashboard node sync percentage calculation, secret redaction, and status calculation
+echo "=== [6/8] Running Dashboard & Example Tests ==="
+# Test dashboard node sync percentage calculation, secret redaction, status calculation, and checkout invariants
 pnpm --filter @zcash-app/dashboard test
+pnpm --filter example-checkout test
 
 echo "=== [7/8] Running Documentation Drift & Link Check ==="
 # Verify that generated reference docs match the codebase, no CLI commands/flags in prose drift,

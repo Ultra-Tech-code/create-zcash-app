@@ -11,7 +11,10 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execSync } from 'node:child_process';
-import { createClient, accountFromUfvk, accountFromMnemonic, detectIncoming, reverseTxid } from '@zcash-app/sdk';
+import { accountFromMnemonic } from '@zcash-app/sdk';
+import { CheckoutService, REQUIRED_CONFS } from './checkout-service.mjs';
+
+export { CheckoutService, REQUIRED_CONFS };
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -19,84 +22,6 @@ const devCliPath = path.resolve(__dirname, '../../packages/dev/dist/cli.js');
 
 const ENDPOINT = process.env.ZCASH_ENDPOINT || '127.0.0.1:39067';
 const NETWORK = process.env.ZCASH_NETWORK || 'regtest';
-
-/**
- * @typedef {Object} Order
- * @property {string} id
- * @property {number} diversifierIndex
- * @property {string} paymentAddress
- * @property {bigint} amountZatoshis
- * @property {'PENDING' | 'DETECTED' | 'PAID'} status
- * @property {string} [txid]
- * @property {number} [confirmations]
- * @property {number} [detectedHeight]
- */
-
-export class CheckoutService {
-  constructor(ufvkOrMnemonic, network = NETWORK, endpoint = ENDPOINT) {
-    this.network = network;
-    this.endpoint = endpoint;
-    this.client = createClient({ endpoint, network });
-
-    if (ufvkOrMnemonic.startsWith('uview')) {
-      this.account = accountFromUfvk(ufvkOrMnemonic, network);
-    } else {
-      this.account = accountFromMnemonic(ufvkOrMnemonic, 0, network);
-    }
-
-    this.orders = new Map();
-    this.nextDiversifier = 1;
-  }
-
-  createOrder(orderId, amountZatoshis) {
-    const diversifierIndex = this.nextDiversifier++;
-    const paymentAddress = this.account.getUnifiedAddress(diversifierIndex);
-
-    const order = {
-      id: orderId,
-      diversifierIndex,
-      paymentAddress,
-      amountZatoshis: BigInt(amountZatoshis),
-      status: 'PENDING',
-    };
-
-    this.orders.set(orderId, order);
-    return order;
-  }
-
-  async checkOrder(orderId, requiredConfs = 1) {
-    const order = this.orders.get(orderId);
-    if (!order) throw new Error(`Order ${orderId} not found`);
-    if (order.status === 'PAID') return order;
-
-    const info = await this.client.getInfo();
-    const currentHeight = Number(info.blockHeight);
-
-    const { notes } = await detectIncoming(this.client, this.account);
-
-    for (const note of notes) {
-      if (note.value >= order.amountZatoshis) {
-        const confs = currentHeight >= note.height ? currentHeight - note.height + 1 : 0;
-        order.txid = note.txid;
-        order.detectedHeight = note.height;
-        order.confirmations = confs;
-
-        if (confs >= requiredConfs) {
-          order.status = 'PAID';
-        } else {
-          order.status = 'DETECTED';
-        }
-        break;
-      }
-    }
-
-    return order;
-  }
-
-  async close() {
-    await this.client.close();
-  }
-}
 
 function formatZec(zatoshis) {
   const z = BigInt(zatoshis);
@@ -158,11 +83,14 @@ export async function runCheckoutWorkflow({
     log(`      Merchant UFVK:  ${merchantUfvk.slice(0, 32)}...`);
     log(`      Base UA:        ${checkout.account.getUnifiedAddress(0).slice(0, 35)}...\n`);
 
-    const order = checkout.createOrder(orderId, orderAmountZat);
+    const expectedMemo = `Payment for ${orderId}`;
+    const order = checkout.createOrder(orderId, orderAmountZat, { expectedMemo });
     log(`[3/5] Created Order ${order.id}:`);
     log(`      Diversifier Index: ${order.diversifierIndex}`);
     log(`      Payable UA:        ${order.paymentAddress}`);
     log(`      Required Amount:   ${order.amountZatoshis} zatoshis (${formatZec(order.amountZatoshis)} ZEC)`);
+    log(`      Expected Memo:     "${order.expectedMemo}"`);
+    log(`      Watch-Only Acct:   isWatchOnly=${checkout.account.isWatchOnly === true}, hasSpendKey=${'spendHandle' in checkout.account}`);
     log(`      Initial Status:    ${order.status}\n`);
 
     const payerAcct = accountFromMnemonic(payerMnemonic, 0, network);
@@ -173,7 +101,7 @@ export async function runCheckoutWorkflow({
     log(`      Destination:       ${order.paymentAddress}`);
     log(`      Amount:            ${formatZec(orderAmountZat)} ZEC`);
 
-    const sendCmd = `node "${devCliPath}" send --to "${order.paymentAddress}" --amount "${formatZec(orderAmountZat)}" --memo "Payment for ${order.id}" --endpoint "${endpoint}" --yes`;
+    const sendCmd = `node "${devCliPath}" send --to "${order.paymentAddress}" --amount "${formatZec(orderAmountZat)}" --memo "${expectedMemo}" --endpoint "${endpoint}" --yes`;
     const sendOutput = execSync(sendCmd, {
       env: {
         ...process.env,
@@ -193,13 +121,14 @@ export async function runCheckoutWorkflow({
     log(`      Mined Block Hash:  ${minedHashes[0]}\n`);
 
     log(`[5/5] Merchant detects incoming payment note:`);
-    const paidOrder = await checkout.checkOrder(order.id, 1);
+    const paidOrder = await checkout.checkOrder(order.id, REQUIRED_CONFS);
     if (paidOrder.status !== 'PAID') {
       throw new Error(`Payment note for order ${order.id} was not detected on-chain! Status: ${paidOrder.status}`);
     }
 
     log(`      Detected Note TxID: ${paidOrder.txid}`);
-    log(`      Value Received:     ${paidOrder.amountZatoshis} zatoshis (${formatZec(paidOrder.amountZatoshis)} ZEC)`);
+    log(`      Value Received:     ${paidOrder.receivedZatoshis} zatoshis (${formatZec(paidOrder.receivedZatoshis)} ZEC)`);
+    log(`      Overpaid By:        ${paidOrder.overpaidBy} zatoshis`);
     log(`      Block Height:       ${paidOrder.detectedHeight}`);
     log(`      Confirmations:      ${paidOrder.confirmations}`);
     log(`      Payment Address:    ${paidOrder.paymentAddress}`);
