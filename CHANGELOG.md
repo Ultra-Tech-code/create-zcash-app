@@ -4,6 +4,9 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+### Changed
+- **Zebra 7.3.0 Pin**: Pinned official `zfnd/zebra:7.3.0` (digest `sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) across all three regtest devnet stacks (`lightwalletd`, `zaino`, `full`) and scaffolder compose templates.
+
 ## [0.1.0-alpha.6] - 2026-11-18
 
 ### Breaking

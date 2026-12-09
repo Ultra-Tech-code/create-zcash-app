@@ -2,8 +2,8 @@ name: zcash-regtest-full
 
 services:
   zebra:
-    # zfnd/zebra:7.1.0 (digest sha256:4f9536c8061e407f9f2ec81b7e0dd2f1762f81deec316abb1530dca8796a33ba)
-    image: ${ZEBRA_IMAGE:-zfnd/zebra:7.1.0}
+    # zfnd/zebra:7.3.0 (digest sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e)
+    image: ${ZEBRA_IMAGE:-zfnd/zebra:7.3.0}
     command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]
     ports:
       - "127.0.0.1:${ZEBRA_RPC_PORT:-39232}:18232"
