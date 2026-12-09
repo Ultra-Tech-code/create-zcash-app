@@ -28,7 +28,10 @@ paths = [
     '''packages/core/tests/logs/.*''',
     '''packages/dev/test/fixtures/.*''',
     '''packages/dev/test/pretty-rpc\.test\.mjs''',
-    '''packages/dev/docker/spikes/.*'''
+    '''packages/dev/docker/spikes/.*''',
+    # Spike reports and standalone spike artifacts quote public regtest tx fields (ephemeralKey, authdigest) flagged by generic-api-key across local refs
+    '''docs/dev/.*''',
+    '''spikes/.*'''
 ]
 stopwords = [
     "zebra:zebra"
