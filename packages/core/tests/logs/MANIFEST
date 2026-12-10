@@ -168,3 +168,4 @@ fb6357460ddaefd31fda02502cdbed7fc71c267e825607a008afdfecd89825d8  live_mainnet_c
 5dadfad256999649117de64eae492b95d73e382bf481ed77b40832c3dd644d8c  trial_full_alpha8_p2c.log  |  bash scripts/trial_lwd063.sh full 2>&1 | tee packages/core/tests/logs/trial_full_alpha8_p2c.log
 37c88ffb851500afd82f30fd357ee7ee2369d20786abf3d730e6570363dc0530  recipe_checkout_alpha8_p2c.log  |  node examples/checkout/checkout.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_alpha8_p2c.log
 45d72fe932ae320651ecd772081babbeda818ec16e03c5f30348eecdb696a977  recipe_checkout_reorg_alpha8_p2c.log  |  node scripts/checkout_reorg_live.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_reorg_alpha8_p2c.log
+f68ed2f74ac5d9f6f61aa8f6116d253068c68d8bce5e8669a42831501658dc74  verify_wallet_phase2c.log  |  bash scripts/verify.sh
