@@ -76,6 +76,12 @@ export declare class WalletHandle {
    * tree size and root, it returns Ok with `already_initialized: true`.
    */
   initTreeFrontier(height: number, frontierHex: string, expectedTreeSize: number, blockHash?: Buffer | undefined | null): JsTreeFrontierInitResult
+  /**
+   * Seeds Ironwood plus optional Sapling and Orchard commitment tree frontiers at height B - 1
+   * from `GetTreeState(B - 1)` and `CompactBlock(B - 1).chainMetadata` so cold-start sync on
+   * testnet/mainnet satisfies `zcash_client_sqlite::put_blocks` continuity across all three pools.
+   */
+  initChainTreeState(req: JsInitChainTreeStateRequest): JsTreeFrontierInitResult
 }
 
 /**
@@ -219,6 +225,17 @@ export interface JsDecryptedTransactionResult {
   consensusBranchId: string
   incoming: Array<JsDecryptedActionIncoming>
   outgoing: Array<JsDecryptedActionOutgoing>
+}
+
+export interface JsInitChainTreeStateRequest {
+  height: number
+  ironwoodFrontierHex: string
+  expectedIronwoodTreeSize: number
+  saplingFrontierHex?: string
+  expectedSaplingTreeSize?: number
+  orchardFrontierHex?: string
+  expectedOrchardTreeSize?: number
+  blockHash?: Buffer
 }
 
 export interface JsPersistedTransaction {

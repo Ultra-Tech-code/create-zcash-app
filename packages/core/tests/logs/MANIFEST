@@ -161,3 +161,11 @@ d7df0c8fd498325f43832bf9b84b3a73f66278aac8be0714db157a56ed5740d5  verify_wallet_
 24a7f7758f0ce5c810681f5388cbcc5aca0070ec3dcfafce12879e48ac43271d  verify_wallet_phase1.log  |  bash scripts/verify.sh
 235f7e3a63e12bd95db02b5b550838b01684c8ced66a968007bbe35c08b948d2  trial_lightwalletd_alpha8_p2.log  |  bash scripts/trial_lwd063.sh lightwalletd 2>&1 | tee packages/core/tests/logs/trial_lightwalletd_alpha8_p2.log
 4d1b18c71de4c9f9b903a02a0c7dc5e59188316db581af3247f5742b629715e7  verify_wallet_phase2.log  |  bash scripts/verify.sh
+e9fb94e0f3e21806c11f027e351e5a1f4ab0eafb90ef190fbaab48b062cfc92b  live_testnet_coldstart_phase2c.log  |  node --input-type=module -e '<syncWallet testnet tip-500..tip on https://testnet.zec.rocks:443>' 2>&1 | tee packages/core/tests/logs/live_testnet_coldstart_phase2c.log
+57eeabd1fdfa28dfc6a9a59b7a23089069fe760c5d2b2043b5ee384dd0908425  live_testnet_pre_ironwood_phase2c.log  |  node --input-type=module -e '<syncWallet testnet 4133995..4134250 on https://testnet.zec.rocks:443>' 2>&1 | tee packages/core/tests/logs/live_testnet_pre_ironwood_phase2c.log
+fb6357460ddaefd31fda02502cdbed7fc71c267e825607a008afdfecd89825d8  live_mainnet_coldstart_phase2c.log  |  node --input-type=module -e '<syncWallet mainnet tip-150..tip read-only on https://zec.rocks:443>' 2>&1 | tee packages/core/tests/logs/live_mainnet_coldstart_phase2c.log
+82592c8877f1c11176f35a5d819f809442b154373b685121b4abc0a45dfd15b4  trial_zaino_alpha8_p2c.log  |  bash scripts/trial_zebra730.sh zaino 2>&1 | tee packages/core/tests/logs/trial_zaino_alpha8_p2c.log
+5dadfad256999649117de64eae492b95d73e382bf481ed77b40832c3dd644d8c  trial_full_alpha8_p2c.log  |  bash scripts/trial_lwd063.sh full 2>&1 | tee packages/core/tests/logs/trial_full_alpha8_p2c.log
+37c88ffb851500afd82f30fd357ee7ee2369d20786abf3d730e6570363dc0530  recipe_checkout_alpha8_p2c.log  |  node examples/checkout/checkout.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_alpha8_p2c.log
+45d72fe932ae320651ecd772081babbeda818ec16e03c5f30348eecdb696a977  recipe_checkout_reorg_alpha8_p2c.log  |  node scripts/checkout_reorg_live.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_reorg_alpha8_p2c.log
+f68ed2f74ac5d9f6f61aa8f6116d253068c68d8bce5e8669a42831501658dc74  verify_wallet_phase2c.log  |  bash scripts/verify.sh

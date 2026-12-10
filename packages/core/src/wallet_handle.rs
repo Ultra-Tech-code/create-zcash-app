@@ -12,11 +12,14 @@ use crate::consensus::get_nu6_3_activation_height;
 use crate::scanner::ScanResult;
 use crate::wallet_store::{ext_metadata_keys, WalletStore};
 use crate::DynamicNetwork;
-use incrementalmerkletree::{Marking, Position, Retention};
+use incrementalmerkletree::frontier::{CommitmentTree, Frontier};
+use incrementalmerkletree::{Hashable, Marking, Position, Retention};
 use orchard::keys::{Diversifier, Scope};
 use orchard::note::{ExtractedNoteCommitment, Note, NoteVersion, RandomSeed, Rho};
+use orchard::tree::MerkleHashOrchard;
 use orchard::value::NoteValue;
 use rusqlite::{params, OptionalExtension};
+use sapling_crypto::Node as SaplingNode;
 use shardtree::error::ShardTreeError;
 use shardtree::store::ShardStore as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,9 +29,11 @@ use zcash_client_backend::data_api::{
     Account as _, AccountBirthday, AccountPurpose, WalletCommitmentTrees, WalletRead, WalletWrite,
 };
 use zcash_client_backend::proto::compact_formats::CompactBlock as BackendCompactBlock;
+use zcash_client_backend::proto::service::TreeState as BackendTreeState;
 use zcash_client_sqlite::wallet::commitment_tree::Error as CommitmentTreeError;
 use zcash_client_sqlite::AccountUuid;
 use zcash_primitives::block::BlockHash;
+use zcash_primitives::merkle_tree::{read_commitment_tree, write_commitment_tree};
 use zcash_primitives::transaction::fees::transparent::InputSize;
 use zcash_primitives::transaction::fees::zip317::FeeRule;
 use zcash_primitives::transaction::fees::FeeRule as _;
@@ -77,6 +82,18 @@ pub struct JsTreeFrontierInitResult {
 }
 
 #[napi(object)]
+pub struct JsInitChainTreeStateRequest {
+    pub height: u32,
+    pub ironwood_frontier_hex: String,
+    pub expected_ironwood_tree_size: u32,
+    pub sapling_frontier_hex: Option<String>,
+    pub expected_sapling_tree_size: Option<u32>,
+    pub orchard_frontier_hex: Option<String>,
+    pub expected_orchard_tree_size: Option<u32>,
+    pub block_hash: Option<Buffer>,
+}
+
+#[napi(object)]
 pub struct JsSpendableNote {
     pub id: i64,
     pub recipient: String,
@@ -121,6 +138,13 @@ pub static INJECT_FAULT_IN_EXT_SCAN: AtomicBool = AtomicBool::new(false);
 const EXT_KEY_INIT_FRONTIER_HEIGHT: &str = "init_frontier_height";
 const EXT_KEY_INIT_FRONTIER_TREE_SIZE: &str = "init_frontier_tree_size";
 const EXT_KEY_INIT_FRONTIER_HASH: &str = "init_frontier_hash";
+const EXT_KEY_INIT_SAPLING_TREE_SIZE: &str = "init_sapling_tree_size";
+const EXT_KEY_INIT_ORCHARD_TREE_SIZE: &str = "init_orchard_tree_size";
+const EXT_KEY_CHAIN_FRONTIER_PREFIX: &str = "chain_frontier:";
+/// Retain per-height serialized ChainState frontiers across PRUNING_DEPTH + margin so
+/// multi-batch syncs and `resolve_reorg` never depend on `ShardTree::frontier()` after
+/// old checkpoints have been pruned.
+const CHAIN_FRONTIER_RETAIN_WINDOW: u32 = 105;
 
 enum TxExtErr {
     Sqlite(rusqlite::Error),
@@ -215,6 +239,58 @@ fn resolve_ironwood_checkpoint_at_or_before(
     )
     .map(|opt| opt.map(BlockHeight::from_u32))
     .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}
+
+fn parse_optional_tree_frontier<H, F>(
+    pool_label: &str,
+    size_field: &str,
+    height: u32,
+    frontier_hex: Option<&str>,
+    expected_size: Option<u32>,
+    parse_fn: F,
+) -> Result<Option<(u32, incrementalmerkletree::frontier::Frontier<H, 32>)>>
+where
+    H: incrementalmerkletree::Hashable + Clone,
+    F: FnOnce(&str) -> std::io::Result<incrementalmerkletree::frontier::CommitmentTree<H, 32>>,
+{
+    match (frontier_hex, expected_size) {
+        (None, None) => Ok(None),
+        (None, Some(0)) => Ok(Some((0u32, incrementalmerkletree::frontier::Frontier::empty()))),
+        (None, Some(exp)) => Err(Error::new(
+            Status::InvalidArg,
+            format!("{pool_label} frontier field is missing at height {height} (expected size {exp})"),
+        )),
+        (Some(hex_str), exp_opt) => {
+            let trimmed = hex_str.trim();
+            if trimmed.is_empty() || trimmed == "000000" {
+                if let Some(exp) = exp_opt {
+                    if exp > 0 {
+                        return Err(Error::new(
+                            Status::InvalidArg,
+                            format!("{pool_label} frontier is empty at height {height} but expected tree size is {exp}"),
+                        ));
+                    }
+                }
+                return Ok(Some((0u32, incrementalmerkletree::frontier::Frontier::empty())));
+            }
+            let tree = parse_fn(trimmed).map_err(|e| {
+                Error::new(
+                    Status::InvalidArg,
+                    format!("Failed to parse {pool_label} commitment tree frontier at height {height}: {e}"),
+                )
+            })?;
+            let sz = tree.size() as u32;
+            if let Some(exp) = exp_opt {
+                if sz != exp {
+                    return Err(Error::new(
+                        Status::InvalidArg,
+                        format!("{pool_label} tree size mismatch at height {height}: parsed frontier size {sz} does not equal CompactBlock {size_field} {exp}"),
+                    ));
+                }
+            }
+            Ok(Some((sz, tree.to_frontier())))
+        }
+    }
 }
 
 fn get_ext_meta(conn: &rusqlite::Connection, key: &str) -> Result<Option<String>> {
@@ -417,6 +493,140 @@ fn validate_batch_continuity(
     Ok(None)
 }
 
+fn encode_frontier_hex<H: zcash_primitives::merkle_tree::HashSer + Hashable + Clone>(
+    frontier: &Frontier<H, 32>,
+) -> Result<String> {
+    let tree = CommitmentTree::from_frontier(frontier);
+    let mut buf = Vec::new();
+    write_commitment_tree(&tree, &mut buf).map_err(|e| {
+        Error::new(
+            Status::GenericFailure,
+            format!("Failed to serialize frontier: {e}"),
+        )
+    })?;
+    Ok(hex::encode(buf))
+}
+
+fn decode_frontier_hex<H: zcash_primitives::merkle_tree::HashSer + Hashable + Clone>(
+    hex_str: &str,
+) -> Result<Frontier<H, 32>> {
+    let bytes = hex::decode(hex_str).map_err(|e| {
+        Error::new(
+            Status::GenericFailure,
+            format!("Invalid persisted frontier hex: {e}"),
+        )
+    })?;
+    let tree = read_commitment_tree::<H, _, 32>(&bytes[..]).map_err(|e| {
+        Error::new(
+            Status::GenericFailure,
+            format!("Failed to parse persisted frontier: {e}"),
+        )
+    })?;
+    Ok(tree.to_frontier())
+}
+
+fn serialize_chain_state_frontiers(state: &ChainState) -> Result<String> {
+    let sap = encode_frontier_hex(state.final_sapling_tree())?;
+    let orch = encode_frontier_hex(state.final_orchard_tree())?;
+    let iw = encode_frontier_hex(state.final_ironwood_tree())?;
+    Ok(format!("{sap}|{orch}|{iw}"))
+}
+
+fn deserialize_chain_state_frontiers(
+    serialized: &str,
+    height: BlockHeight,
+    hash: BlockHash,
+) -> Result<ChainState> {
+    let parts: Vec<&str> = serialized.split('|').collect();
+    if parts.len() != 3 {
+        return Err(Error::new(
+            Status::GenericFailure,
+            "Corrupt persisted chain_frontier metadata format".to_string(),
+        ));
+    }
+    let sap = decode_frontier_hex::<SaplingNode>(parts[0])?;
+    let orch = decode_frontier_hex::<MerkleHashOrchard>(parts[1])?;
+    let iw = decode_frontier_hex::<MerkleHashOrchard>(parts[2])?;
+    Ok(ChainState::new(height, hash, sap, orch, iw))
+}
+
+fn compute_advanced_frontiers(
+    from_state: &ChainState,
+    blocks: &[BackendCompactBlock],
+    end_h: u32,
+) -> Result<Vec<(u32, String)>> {
+    let retain_floor = end_h.saturating_sub(CHAIN_FRONTIER_RETAIN_WINDOW);
+    let mut sap_f = from_state.final_sapling_tree().clone();
+    let mut orch_f = from_state.final_orchard_tree().clone();
+    let mut iw_f = from_state.final_ironwood_tree().clone();
+    let mut out = Vec::new();
+
+    for block in blocks {
+        for tx in &block.vtx {
+            for s_out in &tx.outputs {
+                let cmu = s_out.cmu().map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Invalid Sapling cmu at block {}: {e}", block.height),
+                    )
+                })?;
+                sap_f.append(SaplingNode::from_cmu(&cmu));
+            }
+            for o_act in &tx.actions {
+                let cmx = o_act.cmx().map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Invalid Orchard cmx at block {}: {e}", block.height),
+                    )
+                })?;
+                orch_f.append(MerkleHashOrchard::from_cmx(&cmx));
+            }
+            for iw_act in &tx.ironwood_actions {
+                let cmx = iw_act.cmx().map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Invalid Ironwood cmx at block {}: {e}", block.height),
+                    )
+                })?;
+                iw_f.append(MerkleHashOrchard::from_cmx(&cmx));
+            }
+        }
+        let h = block.height as u32;
+        if h >= retain_floor {
+            let encoded = format!(
+                "{}|{}|{}",
+                encode_frontier_hex(&sap_f)?,
+                encode_frontier_hex(&orch_f)?,
+                encode_frontier_hex(&iw_f)?
+            );
+            out.push((h, encoded));
+        }
+    }
+
+    Ok(out)
+}
+
+fn load_from_chain_state(
+    db_guard: &mut WalletStore,
+    first_block: &BackendCompactBlock,
+) -> Result<ChainState> {
+    let prior_h_u32 = (first_block.height as u32).saturating_sub(1);
+    let prior_h = BlockHeight::from_u32(prior_h_u32);
+    let prior_hash = if first_block.prev_hash.len() == 32 {
+        BlockHash::from_slice(&first_block.prev_hash)
+    } else {
+        BlockHash([0u8; 32])
+    };
+
+    let key = format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}{prior_h_u32}");
+    if let Some(serialized) = get_ext_meta(db_guard.conn(), &key)? {
+        return deserialize_chain_state_frontiers(&serialized, prior_h, prior_hash);
+    }
+
+    let mut wdb = db_guard.wallet_db_mut();
+    build_from_chain_state(&mut wdb, first_block)
+}
+
 fn build_from_chain_state(
     wdb: &mut zcash_client_sqlite::WalletDb<
         &mut rusqlite::Connection,
@@ -510,11 +720,11 @@ impl Task for ScanTask {
         let first_block = blocks[0].clone();
         let network = self.network.clone();
         let fvk = self.fvk.clone();
+        let from_state = load_from_chain_state(&mut db_guard, &first_block)?;
         let bs = MemBlockSource { blocks };
         let num_blocks = bs.blocks.len();
 
         let mut wdb = db_guard.wallet_db_mut();
-        let from_state = build_from_chain_state(&mut wdb, &first_block)?;
         let from_height = BlockHeight::from_u32(start_h);
         let tip_height = BlockHeight::from_u32(end_h);
 
@@ -541,6 +751,23 @@ impl Task for ScanTask {
                         format!("scan_cached_blocks failed: {e}"),
                     )
                 })?;
+
+                let retained_frontiers = compute_advanced_frontiers(&from_state, &bs.blocks, end_h)?;
+                let prune_below = end_h.saturating_sub(CHAIN_FRONTIER_RETAIN_WINDOW);
+                ext.execute(
+                    "DELETE FROM ext_wallet_metadata WHERE key LIKE ?1 AND CAST(SUBSTR(key, ?2) AS INTEGER) < ?3",
+                    params![
+                        format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}%"),
+                        (EXT_KEY_CHAIN_FRONTIER_PREFIX.len() + 1) as i64,
+                        prune_below as i64,
+                    ],
+                )?;
+                for (h, serialized) in retained_frontiers {
+                    ext.execute(
+                        "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                        params![format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}{h}"), serialized],
+                    )?;
+                }
 
                 if INJECT_FAULT_IN_EXT_SCAN.swap(false, Ordering::SeqCst) {
                     return Err(TxExtErr::Napi(Error::new(
@@ -1438,6 +1665,14 @@ impl WalletHandle {
                     "DELETE FROM ext_wallet_transactions WHERE height > ?1",
                     params![trunc_u32 as i64],
                 )?;
+                ext.execute(
+                    "DELETE FROM ext_wallet_metadata WHERE key LIKE ?1 AND CAST(SUBSTR(key, ?2) AS INTEGER) > ?3",
+                    params![
+                        format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}%"),
+                        (EXT_KEY_CHAIN_FRONTIER_PREFIX.len() + 1) as i64,
+                        trunc_u32 as i64,
+                    ],
+                )?;
                 Ok(trunc_u32)
             })
             .map_err(Error::from)?;
@@ -1778,14 +2013,20 @@ impl WalletHandle {
                 ext.execute("DELETE FROM ext_pending_spends", [])?;
             }
             ext.execute(
-                "DELETE FROM ext_wallet_metadata WHERE key IN (?1, ?2, ?3, ?4, ?5)",
+                "DELETE FROM ext_wallet_metadata WHERE key IN (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
                     ext_metadata_keys::FIRST_SCANNED_HEIGHT,
                     ext_metadata_keys::FIRST_SCANNED_HASH,
                     EXT_KEY_INIT_FRONTIER_HEIGHT,
                     EXT_KEY_INIT_FRONTIER_TREE_SIZE,
                     EXT_KEY_INIT_FRONTIER_HASH,
+                    EXT_KEY_INIT_SAPLING_TREE_SIZE,
+                    EXT_KEY_INIT_ORCHARD_TREE_SIZE,
                 ],
+            )?;
+            ext.execute(
+                "DELETE FROM ext_wallet_metadata WHERE key LIKE ?1",
+                params![format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}%")],
             )?;
 
             // Clear upstream commitment trees and scanned history while preserving account rows.
@@ -2166,8 +2407,33 @@ impl WalletHandle {
         expected_tree_size: u32,
         block_hash: Option<Buffer>,
     ) -> Result<JsTreeFrontierInitResult> {
-        let trimmed_hex = frontier_hex.trim();
-        if trimmed_hex.is_empty() {
+        self.init_chain_tree_state(JsInitChainTreeStateRequest {
+            height,
+            ironwood_frontier_hex: frontier_hex,
+            expected_ironwood_tree_size: expected_tree_size,
+            sapling_frontier_hex: None,
+            expected_sapling_tree_size: None,
+            orchard_frontier_hex: None,
+            expected_orchard_tree_size: None,
+            block_hash,
+        })
+    }
+
+    /// Seeds Ironwood plus optional Sapling and Orchard commitment tree frontiers at height B - 1
+    /// from `GetTreeState(B - 1)` and `CompactBlock(B - 1).chainMetadata` so cold-start sync on
+    /// testnet/mainnet satisfies `zcash_client_sqlite::put_blocks` continuity across all three pools.
+    #[napi]
+    pub fn init_chain_tree_state(
+        &self,
+        req: JsInitChainTreeStateRequest,
+    ) -> Result<JsTreeFrontierInitResult> {
+        let height = req.height;
+        let trimmed_iw = req.ironwood_frontier_hex.trim().to_string();
+        let expected_iw_sz = req.expected_ironwood_tree_size;
+        let ironwood_activation = get_nu6_3_activation_height(&self.network_str).unwrap_or(0);
+        let allow_pre_activation_empty_iw = height < ironwood_activation && expected_iw_sz == 0;
+
+        if trimmed_iw.is_empty() && !allow_pre_activation_empty_iw {
             return Err(Error::new(
                 Status::InvalidArg,
                 format!("Ironwood frontier field is empty or missing at height {height}"),
@@ -2181,6 +2447,8 @@ impl WalletHandle {
 
         let existing_init_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?;
         let existing_init_sz = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_TREE_SIZE)?;
+        let existing_sapling_sz = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_SAPLING_TREE_SIZE)?;
+        let existing_orchard_sz = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_ORCHARD_TREE_SIZE)?;
         let existing_block_match: Option<u32> = db_guard
             .conn()
             .query_row(
@@ -2192,10 +2460,18 @@ impl WalletHandle {
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB query error: {e}")))?;
 
         let matches_init_meta = existing_init_h.as_deref() == Some(&height.to_string())
-            && existing_init_sz.as_deref() == Some(&expected_tree_size.to_string());
-        let matches_block = existing_block_match == Some(expected_tree_size);
+            && existing_init_sz.as_deref() == Some(&expected_iw_sz.to_string());
+        let matches_sapling = match req.expected_sapling_tree_size {
+            Some(s) => existing_sapling_sz.as_deref() == Some(&s.to_string()),
+            None => true,
+        };
+        let matches_orchard = match req.expected_orchard_tree_size {
+            Some(o) => existing_orchard_sz.as_deref() == Some(&o.to_string()),
+            None => true,
+        };
+        let matches_block = existing_block_match == Some(expected_iw_sz);
 
-        if matches_init_meta || matches_block {
+        if (matches_init_meta && matches_sapling && matches_orchard) || matches_block {
             let mut wdb = db_guard.wallet_db_mut();
             let existing_root = wdb
                 .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
@@ -2206,66 +2482,143 @@ impl WalletHandle {
             if let Some(root) = existing_root {
                 return Ok(JsTreeFrontierInitResult {
                     height,
-                    tree_size: expected_tree_size,
+                    tree_size: expected_iw_sz,
                     root_hex: hex::encode(root.to_bytes()),
                     already_initialized: true,
                 });
             }
         }
 
-        let bytes = hex::decode(trimmed_hex).map_err(|e| {
-            Error::new(
-                Status::InvalidArg,
-                format!("Invalid frontier hex encoding at height {height}: {e}"),
-            )
-        })?;
-
-        let (parsed_size, frontier, root_hex) = if bytes.is_empty() || trimmed_hex == "000000" {
-            if expected_tree_size > 0 {
-                return Err(Error::new(
-                    Status::InvalidArg,
-                    format!("Ironwood frontier is empty (zero bytes) but expected tree size is {expected_tree_size} at height {height}"),
-                ));
-            }
+        let (parsed_size, ironwood_frontier, root_hex) = if trimmed_iw.is_empty() {
             (
                 0u32,
                 incrementalmerkletree::frontier::Frontier::empty(),
                 hex::encode(orchard::Anchor::empty_tree().to_bytes()),
             )
         } else {
-            let tree = zcash_primitives::merkle_tree::read_commitment_tree::<
-                orchard::tree::MerkleHashOrchard,
-                _,
-                32,
-            >(&bytes[..])
-            .map_err(|e| {
+            let bytes = hex::decode(&trimmed_iw).map_err(|e| {
                 Error::new(
                     Status::InvalidArg,
-                    format!("Failed to parse Ironwood commitment tree frontier at height {height}: {e}"),
+                    format!("Invalid frontier hex encoding at height {height}: {e}"),
                 )
             })?;
-            let size = tree.size() as u32;
-            if size != expected_tree_size {
-                return Err(Error::new(
-                    Status::InvalidArg,
-                    format!(
-                        "Tree size mismatch at height {height}: parsed frontier size {size} does not equal CompactBlock ironwoodCommitmentTreeSize {expected_tree_size}"
-                    ),
-                ));
+            if bytes.is_empty() || trimmed_iw == "000000" {
+                if expected_iw_sz > 0 {
+                    return Err(Error::new(
+                        Status::InvalidArg,
+                        format!("Ironwood frontier is empty (zero bytes) but expected tree size is {expected_iw_sz} at height {height}"),
+                    ));
+                }
+                (
+                    0u32,
+                    incrementalmerkletree::frontier::Frontier::empty(),
+                    hex::encode(orchard::Anchor::empty_tree().to_bytes()),
+                )
+            } else {
+                let ts = BackendTreeState {
+                    ironwood_tree: trimmed_iw.clone(),
+                    ..Default::default()
+                };
+                let tree = ts.ironwood_tree().map_err(|e| {
+                    Error::new(
+                        Status::InvalidArg,
+                        format!("Failed to parse Ironwood commitment tree frontier at height {height}: {e}"),
+                    )
+                })?;
+                let size = tree.size() as u32;
+                if size != expected_iw_sz {
+                    return Err(Error::new(
+                        Status::InvalidArg,
+                        format!(
+                            "Tree size mismatch at height {height}: parsed frontier size {size} does not equal CompactBlock ironwoodCommitmentTreeSize {expected_iw_sz}"
+                        ),
+                    ));
+                }
+                let root_anchor: orchard::Anchor = tree.root().into();
+                (size, tree.to_frontier(), hex::encode(root_anchor.to_bytes()))
             }
-            let root_anchor: orchard::Anchor = tree.root().into();
-            (size, tree.to_frontier(), hex::encode(root_anchor.to_bytes()))
         };
 
-        let block_hash_hex = block_hash.as_ref().map(|b| hex::encode(&b[..]));
+        let sapling_parsed = parse_optional_tree_frontier(
+            "Sapling",
+            "saplingCommitmentTreeSize",
+            height,
+            req.sapling_frontier_hex.as_deref(),
+            req.expected_sapling_tree_size,
+            |s| {
+                BackendTreeState {
+                    sapling_tree: s.to_string(),
+                    ..Default::default()
+                }
+                .sapling_tree()
+            },
+        )?;
+
+        let orchard_parsed = parse_optional_tree_frontier(
+            "Orchard",
+            "orchardCommitmentTreeSize",
+            height,
+            req.orchard_frontier_hex.as_deref(),
+            req.expected_orchard_tree_size,
+            |s| {
+                BackendTreeState {
+                    orchard_tree: s.to_string(),
+                    ..Default::default()
+                }
+                .orchard_tree()
+            },
+        )?;
+
+        let block_hash_hex = req.block_hash.as_ref().map(|b| hex::encode(&b[..]));
+        let checkpoint_h = BlockHeight::from_u32(height);
         let mut wdb = db_guard.wallet_db_mut();
         wdb.transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<(), TxExtErr> {
+            if let Some((_, ref sap_frontier)) = sapling_parsed {
+                tx_wdb
+                    .with_sapling_tree_mut::<_, (), ShardTreeError<CommitmentTreeError>>(|shard_tree| {
+                        shard_tree.insert_frontier(
+                            sap_frontier.clone(),
+                            Retention::Checkpoint {
+                                id: checkpoint_h,
+                                marking: Marking::Reference,
+                            },
+                        )?;
+                        Ok(())
+                    })
+                    .map_err(|e| {
+                        Error::new(
+                            Status::GenericFailure,
+                            format!("Failed to insert Sapling frontier into ShardTree: {e:?}"),
+                        )
+                    })?;
+            }
+
+            if let Some((_, ref orch_frontier)) = orchard_parsed {
+                tx_wdb
+                    .with_orchard_tree_mut::<_, (), ShardTreeError<CommitmentTreeError>>(|shard_tree| {
+                        shard_tree.insert_frontier(
+                            orch_frontier.clone(),
+                            Retention::Checkpoint {
+                                id: checkpoint_h,
+                                marking: Marking::Reference,
+                            },
+                        )?;
+                        Ok(())
+                    })
+                    .map_err(|e| {
+                        Error::new(
+                            Status::GenericFailure,
+                            format!("Failed to insert Orchard frontier into ShardTree: {e:?}"),
+                        )
+                    })?;
+            }
+
             tx_wdb
                 .with_ironwood_tree_mut::<_, (), ShardTreeError<CommitmentTreeError>>(|shard_tree| {
                     shard_tree.insert_frontier(
-                        frontier.clone(),
+                        ironwood_frontier.clone(),
                         Retention::Checkpoint {
-                            id: BlockHeight::from_u32(height),
+                            id: checkpoint_h,
                             marking: Marking::Reference,
                         },
                     )?;
@@ -2286,6 +2639,18 @@ impl WalletHandle {
                 "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
                 params![EXT_KEY_INIT_FRONTIER_TREE_SIZE, parsed_size.to_string()],
             )?;
+            if let Some((sap_sz, _)) = sapling_parsed {
+                ext.execute(
+                    "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                    params![EXT_KEY_INIT_SAPLING_TREE_SIZE, sap_sz.to_string()],
+                )?;
+            }
+            if let Some((orch_sz, _)) = orchard_parsed {
+                ext.execute(
+                    "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                    params![EXT_KEY_INIT_ORCHARD_TREE_SIZE, orch_sz.to_string()],
+                )?;
+            }
             if let Some(ref h_hex) = block_hash_hex {
                 ext.execute(
                     "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
@@ -2298,6 +2663,26 @@ impl WalletHandle {
                     ext_metadata_keys::FIRST_SCANNED_HEIGHT,
                     (height + 1).to_string()
                 ],
+            )?;
+
+            let seed_sap = sapling_parsed
+                .as_ref()
+                .map(|(_, f)| f.clone())
+                .unwrap_or_else(Frontier::empty);
+            let seed_orch = orchard_parsed
+                .as_ref()
+                .map(|(_, f)| f.clone())
+                .unwrap_or_else(Frontier::empty);
+            let seed_serialized = serialize_chain_state_frontiers(&ChainState::new(
+                checkpoint_h,
+                BlockHash([0u8; 32]),
+                seed_sap,
+                seed_orch,
+                ironwood_frontier.clone(),
+            ))?;
+            ext.execute(
+                "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                params![format!("{EXT_KEY_CHAIN_FRONTIER_PREFIX}{height}"), seed_serialized],
             )?;
 
             Ok(())

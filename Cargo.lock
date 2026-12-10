@@ -2529,6 +2529,7 @@ dependencies = [
  "prost",
  "rand 0.10.3",
  "rusqlite",
+ "sapling-crypto",
  "schemerz",
  "schemerz-rusqlite",
  "serde",
