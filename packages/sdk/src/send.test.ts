@@ -35,7 +35,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
 
   function isNotePending(noteId: number): boolean {
     const res = runSql(
-      `SELECT count(*) FROM pending_spends WHERE note_id = ${noteId} AND state IN ('reserved', 'broadcast', 'mined');`
+      `SELECT count(*) FROM ext_pending_spends WHERE note_id = ${noteId} AND state IN ('reserved', 'broadcast', 'mined');`
     );
     return parseInt(res, 10) > 0;
   }
@@ -59,15 +59,36 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     nullifierHex: string
   ): void {
     const txidHex = id.toString(16).padStart(64, '0');
+    const blockHashHex = height.toString(16).padStart(64, 'b');
+    const cmxHex = id.toString(16).padStart(64, '4');
     const sql = `
-      INSERT OR REPLACE INTO received_notes (
-        id, account_id, pool, txid, action_index, height, recipient,
-        value_zatoshis, nullifier, rho, rseed, cmx,
-        tree_position, scope, memo, spent_in_txid, spent_at_height
+      INSERT OR IGNORE INTO blocks (
+        height, hash, time, sapling_tree,
+        sapling_commitment_tree_size, orchard_commitment_tree_size,
+        sapling_output_count, orchard_action_count,
+        ironwood_commitment_tree_size, ironwood_action_count
       ) VALUES (
-        ${id}, 'acct0', 'ironwood', X'${txidHex}', 0, ${height}, 'uregtest1...',
-        ${valueZatoshis}, X'${nullifierHex}', X'${'22'.repeat(32)}', X'${'33'.repeat(32)}', X'${'44'.repeat(32)}',
-        0, 'external', NULL, NULL, NULL
+        ${height}, X'${blockHashHex}', 1000, X'00',
+        0, 0, 0, 0, 1, 1
+      );
+      INSERT OR REPLACE INTO transactions (
+        id_tx, txid, block, mined_height, min_observed_height
+      ) VALUES (
+        ${id}, X'${txidHex}', ${height}, ${height}, ${height}
+      );
+      INSERT OR REPLACE INTO ironwood_received_notes (
+        id, transaction_id, action_index, account_id, diversifier,
+        value, rho, rseed, nf, is_change, memo,
+        commitment_tree_position, recipient_key_scope, note_version
+      ) VALUES (
+        ${id}, ${id}, 0, (SELECT id FROM accounts LIMIT 1), X'${'11'.repeat(11)}',
+        ${valueZatoshis}, X'${'22'.repeat(32)}', X'${'33'.repeat(32)}', X'${nullifierHex}',
+        0, NULL, 0, 0, 3
+      );
+      INSERT OR REPLACE INTO ext_ironwood_note_meta (
+        note_id, cmx, recipient
+      ) VALUES (
+        ${id}, X'${cmxHex}', CAST('uregtest1...' AS BLOB)
       );
     `;
     runSql(sql);
@@ -212,7 +233,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     expect(spendable.length).toBe(1);
     expect(spendable[0].id).toBe(2);
 
-    const count = parseInt(runSql('SELECT count(*) FROM pending_spends WHERE note_id = 2;'), 10);
+    const count = parseInt(runSql('SELECT count(*) FROM ext_pending_spends WHERE note_id = 2;'), 10);
     expect(count).toBe(0); // completely deleted/released
   });
 
@@ -300,7 +321,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     expect(result.txid).toBe(reverseTxid('9988776655443322998877665544332299887766554433229988776655443322'));
 
     // 2. Verify note is recorded with state 'broadcast'
-    const row = runSql('SELECT state, expiry_height FROM pending_spends WHERE note_id = 4;');
+    const row = runSql('SELECT state, expiry_height FROM ext_pending_spends WHERE note_id = 4;');
     const [state] = row.split('|');
     expect(state).toBe('broadcast');
 
@@ -309,7 +330,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     expect(spendableWhilePending.length).toBe(0);
 
     // 4. Case A: If transaction expires without being mined on chain (simulated chain advance past expiry_height: targetHeight 11 + delta 120 = 131)
-    runSql('DELETE FROM pending_spends WHERE expiry_height <= 131;');
+    runSql('DELETE FROM ext_pending_spends WHERE expiry_height <= 131;');
 
     const spendableAfterExpiry = wallet.querySpendableNotes(5, 1);
     expect(spendableAfterExpiry.length).toBe(1);
@@ -364,7 +385,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
 
     // Aborted before proving, and no note reservation was left behind.
     expect(buildSpy).not.toHaveBeenCalled();
-    expect(runSql('SELECT count(*) FROM pending_spends;')).toBe('0');
+    expect(runSql('SELECT count(*) FROM ext_pending_spends;')).toBe('0');
   });
 
   it('Scenario 6: an undecodable node frontier aborts before build and leaves no reservation', async () => {
@@ -407,7 +428,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     ).rejects.toThrow(/Cannot verify anchor against node at height 5: undecodable Ironwood frontier/);
 
     expect(buildSpy).not.toHaveBeenCalled();
-    expect(runSql('SELECT count(*) FROM pending_spends;')).toBe('0');
+    expect(runSql('SELECT count(*) FROM ext_pending_spends;')).toBe('0');
   });
 
   it('Scenario 7: an unreachable node aborts before build and leaves no reservation', async () => {
@@ -441,7 +462,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     ).rejects.toThrow(/Cannot verify anchor against node at height 5: getTreeState failed/);
 
     expect(buildSpy).not.toHaveBeenCalled();
-    expect(runSql('SELECT count(*) FROM pending_spends;')).toBe('0');
+    expect(runSql('SELECT count(*) FROM ext_pending_spends;')).toBe('0');
   });
 
   it('Scenario 8: an unreachable node with allowUnverifiedAnchor=true proceeds with the local root', async () => {
@@ -483,7 +504,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
 
     expect(result.txid).toBe(reverseTxid('aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899'));
     expect(buildSpy).toHaveBeenCalledTimes(1);
-    expect(runSql('SELECT state FROM pending_spends WHERE note_id = 8;')).toBe('broadcast');
+    expect(runSql('SELECT state FROM ext_pending_spends WHERE note_id = 8;')).toBe('broadcast');
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('NOT verified against the node'));
 
     warnSpy.mockRestore();
@@ -534,7 +555,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
     expect(err.message).toMatch(/Tree root mismatch at anchor height 5/);
     expect(err.message).toContain(emptyRootHex);
     expect(buildSpy).not.toHaveBeenCalled();
-    expect(runSql('SELECT count(*) FROM pending_spends;')).toBe('0');
+    expect(runSql('SELECT count(*) FROM ext_pending_spends;')).toBe('0');
   });
 
   it('Scenario 10: an empty local checkpoint matches the node empty-tree marker (check passes)', async () => {
@@ -582,7 +603,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
 
     expect(result.txid).toBe(reverseTxid('c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00'));
     expect(buildSpy).toHaveBeenCalledTimes(1);
-    expect(runSql('SELECT state FROM pending_spends WHERE note_id = 10;')).toBe('broadcast');
+    expect(runSql('SELECT state FROM ext_pending_spends WHERE note_id = 10;')).toBe('broadcast');
   });
 
   it('forbids allowUnverifiedAnchor on testnet with AnchorVerificationError', async () => {

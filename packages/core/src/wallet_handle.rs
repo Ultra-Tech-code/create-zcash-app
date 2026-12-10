@@ -204,6 +204,19 @@ fn decode_compact_blocks(raw_blocks: &[Vec<u8>]) -> Result<Vec<BackendCompactBlo
     Ok(blocks)
 }
 
+fn resolve_ironwood_checkpoint_at_or_before(
+    conn: &rusqlite::Connection,
+    height: u32,
+) -> Result<Option<BlockHeight>> {
+    conn.query_row(
+        "SELECT MAX(checkpoint_id) FROM ironwood_tree_checkpoints WHERE checkpoint_id <= ?1",
+        params![height as i64],
+        |r| r.get::<_, Option<u32>>(0),
+    )
+    .map(|opt| opt.map(BlockHeight::from_u32))
+    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}
+
 fn get_ext_meta(conn: &rusqlite::Connection, key: &str) -> Result<Option<String>> {
     conn.query_row(
         "SELECT value FROM ext_wallet_metadata WHERE key = ?1",
@@ -789,7 +802,9 @@ impl Task for BuildTransactionTask {
                 loaded_rows.push(row);
             }
 
-            let anchor_checkpoint = BlockHeight::from_u32(self.req.anchor_height);
+            let anchor_checkpoint =
+                resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), self.req.anchor_height)?
+                    .unwrap_or_else(|| BlockHeight::from_u32(self.req.anchor_height));
             let mut wdb = db_guard.wallet_db_mut();
             let spends = wdb
                 .with_ironwood_tree_mut::<_, Vec<crate::transaction::SpendInput>, ShardTreeError<CommitmentTreeError>>(|tree| {
@@ -1286,7 +1301,9 @@ impl WalletHandle {
             return Ok(Vec::new());
         }
 
-        let anchor_checkpoint = BlockHeight::from_u32(anchor_height);
+        let anchor_checkpoint =
+            resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), anchor_height)?
+                .unwrap_or_else(|| BlockHeight::from_u32(anchor_height));
         let fvk = &self.fvk;
         let mut wdb = db_guard.wallet_db_mut();
 
@@ -1662,15 +1679,42 @@ impl WalletHandle {
             .db
             .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let cid = BlockHeight::from_u32(height);
-        let mut wdb = db_guard.wallet_db_mut();
-        let root = wdb
-            .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
-                tree.root_at_checkpoint_id(&cid)
-            })
-            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?
-            .flatten();
-        Ok(root.map(|r| Buffer::from(r.to_bytes().to_vec())))
+
+        let init_frontier_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+            .and_then(|s| s.parse::<u32>().ok());
+        let block_row: Option<Option<i64>> = db_guard
+            .conn()
+            .query_row(
+                "SELECT ironwood_commitment_tree_size FROM blocks WHERE height = ?1",
+                params![height as i64],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        if block_row.is_none() && init_frontier_h != Some(height) {
+            return Ok(None);
+        }
+
+        if let Some(cid) = resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), height)? {
+            let mut wdb = db_guard.wallet_db_mut();
+            let root = wdb
+                .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
+                    tree.root_at_checkpoint_id(&cid)
+                })
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?
+                .flatten();
+            return Ok(root.map(|r| Buffer::from(r.to_bytes().to_vec())));
+        }
+
+        if let Some(tree_sz_opt) = block_row {
+            if tree_sz_opt.unwrap_or(0) == 0 {
+                return Ok(Some(Buffer::from(
+                    orchard::Anchor::empty_tree().to_bytes().to_vec(),
+                )));
+            }
+        }
+        Ok(None)
     }
 
     /// Cancels an in-flight reservation if proving fails or transaction is aborted.
