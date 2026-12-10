@@ -451,6 +451,11 @@ impl WalletStore {
         &self.path
     }
 
+    /// Returns the network parameters bound to this wallet store.
+    pub fn params(&self) -> &DynamicNetwork {
+        &self.params
+    }
+
     /// Constructs a borrowed `zcash_client_sqlite::WalletDb` view over this connection.
     pub fn wallet_db_mut(&mut self) -> BorrowedSqliteWalletDb<'_> {
         UpstreamWalletDb::from_connection(

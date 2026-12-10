@@ -12,8 +12,14 @@ use crate::consensus::get_nu6_3_activation_height;
 use crate::pending_spends::PendingSpendsManager;
 use crate::scanner::{CompactBlock, ScanResult, Scanner};
 use crate::spendable::query_spendable_notes;
-use crate::wallet_db::WalletDb;
+use crate::wallet_store::WalletStore;
 use crate::DynamicNetwork;
+use zcash_client_backend::data_api::chain::ChainState;
+use zcash_client_backend::data_api::{
+    Account as _, AccountBirthday, AccountPurpose, WalletRead, WalletWrite,
+};
+use zcash_client_sqlite::AccountUuid;
+use zcash_primitives::block::BlockHash;
 use zcash_primitives::transaction::fees::transparent::InputSize;
 use zcash_primitives::transaction::fees::zip317::FeeRule;
 use zcash_primitives::transaction::fees::FeeRule as _;
@@ -101,7 +107,7 @@ pub struct JsTxFetchStatus {
 }
 
 pub struct ScanTask {
-    pub db: Arc<Mutex<WalletDb>>,
+    pub db: Arc<Mutex<WalletStore>>,
     pub account_id: String,
     pub fvk: FullViewingKey,
     pub network: DynamicNetwork,
@@ -171,7 +177,7 @@ pub struct JsBuiltTransaction {
 }
 
 pub struct BuildTransactionTask {
-    pub db: Arc<Mutex<WalletDb>>,
+    pub db: Arc<Mutex<WalletStore>>,
     pub network: DynamicNetwork,
     pub req: JsBuildTransactionRequest,
 }
@@ -346,8 +352,9 @@ impl Task for BuildTransactionTask {
 /// A handle to an open Zcash wallet database with thread-safe access and async background scanning.
 #[napi]
 pub struct WalletHandle {
-    db: Arc<Mutex<WalletDb>>,
+    db: Arc<Mutex<WalletStore>>,
     account_id: String,
+    account_uuid: AccountUuid,
     fvk: FullViewingKey,
     network: DynamicNetwork,
     ufvk_str: String,
@@ -358,6 +365,10 @@ pub struct WalletHandle {
 impl WalletHandle {
     /// Opens or initializes a wallet database file with strict 0700/0600 permissions,
     /// WAL mode, busy_timeout=5000ms, and starts background proving key warm-up.
+    ///
+    /// Rejects pre-0.1.0-alpha.8 databases with `[LEGACY_WALLET_DB]` without modifying them.
+    /// When `is_watch_only` is `true`, imports the UFVK as `AccountPurpose::ViewOnly`;
+    /// when omitted or `false`, imports as `AccountPurpose::Spending { derivation: None }`.
     #[napi(factory)]
     pub fn open(
         db_path: String,
@@ -365,6 +376,7 @@ impl WalletHandle {
         ufvk_str: String,
         account_id: Option<String>,
         birthday: Option<u32>,
+        is_watch_only: Option<bool>,
     ) -> Result<Self> {
         let network = match network_str.to_lowercase().as_str() {
             "main" | "mainnet" => DynamicNetwork::Main(zcash_protocol::consensus::Network::MainNetwork),
@@ -385,7 +397,7 @@ impl WalletHandle {
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
         let birthday_h = birthday.unwrap_or(activation_h);
 
-        let db = WalletDb::open_or_create(
+        let mut store = WalletStore::open_or_create(
             Path::new(&db_path),
             &network_str,
             &ufvk_fingerprint,
@@ -393,19 +405,50 @@ impl WalletHandle {
         )
         .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
+        let acct = account_id.unwrap_or_else(|| "account0".to_string());
+
+        let account_uuid = {
+            let mut wdb = store.wallet_db_mut();
+            let existing_ids = wdb
+                .get_account_ids()
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to read accounts: {e}")))?;
+            if let Some(&uuid) = existing_ids.first() {
+                uuid
+            } else {
+                let prior_height = BlockHeight::from_u32(birthday_h.saturating_sub(1));
+                let account_birthday = AccountBirthday::from_parts(
+                    ChainState::empty(prior_height, BlockHash([0u8; 32])),
+                    None,
+                );
+                let purpose = if is_watch_only.unwrap_or(false) {
+                    AccountPurpose::ViewOnly
+                } else {
+                    AccountPurpose::Spending { derivation: None }
+                };
+                let account = wdb
+                    .import_account_ufvk(&acct, &ufvk, &account_birthday, purpose, None)
+                    .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to import UFVK: {e}")))?;
+                account.id()
+            }
+        };
+
         // Warm up proving key in background thread
         warm_up_proving_key();
 
-        let acct = account_id.unwrap_or_else(|| "account0".to_string());
-
         Ok(Self {
-            db: Arc::new(Mutex::new(db)),
+            db: Arc::new(Mutex::new(store)),
             account_id: acct,
+            account_uuid,
             fvk,
             network,
             ufvk_str,
             network_str,
         })
+    }
+
+    /// Returns the upstream `AccountUuid` associated with this wallet handle.
+    pub fn account_uuid(&self) -> AccountUuid {
+        self.account_uuid
     }
 
     /// Returns the Unified Full Viewing Key string for this wallet.
