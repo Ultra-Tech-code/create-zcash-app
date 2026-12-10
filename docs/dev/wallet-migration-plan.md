@@ -509,3 +509,27 @@ Each phase is structured as an independent PR/commit series with clear verificat
 4. **`reserveNotes` Crash Recovery (`for_blocks` Lock Duration)**:
    - *Question*: `send.ts:358` sets `expiryHeight = targetHeight + 120` (on NU7). If `reserveNotes` passes that `120`-block height to `OutputLockStore::lock_outputs` and the process crashes mid-proving, `OutputLockStore` (lacking a 120s wall-clock heartbeat) leaves the note locked for `120` blocks instead of expiring after `120s`.
    - *Recommendation*: Cap the **advisory** `OutputLockStore` lock horizon in `reserveNotes` to **`chain_tip + 4` blocks** (or add a short `for_blocks` advisory cap inside `reserveNotes`) while keeping the full `+120`-block `tx.expiry_height` on the built transaction for `store_transactions_to_be_sent`. Proving takes `< 5` seconds, so a `4`-block advisory lock protects concurrent local sends cleanly while recovering crashed builds within 4 blocks without risking unbroadcast double-spends.
+
+---
+
+## 11. Cold-Start Frontier Seeding Decision (Phase 2c)
+
+### 11.1 Verified Failure & Upstream Behaviour
+
+- **Reproduced failure**: Opening a fresh `testnet` wallet at `birthday = 4720328` (`tip = 4720828`, `GetTreeState(4720327)` having `saplingTree` hex length `580`, `orchardTree` `772`, `ironwoodTree` `708`) and calling `syncWallet` seeded only `ironwood_tree_*`, leaving `sapling_tree_*` and `orchard_tree_*` empty (`tree_size = 0`). `ScanTask` called `build_from_chain_state` (`packages/core/src/wallet_handle.rs:436-458`), feeding empty Sapling/Orchard frontiers to `scan_cached_blocks`, and `put_blocks_rows` (`zcash_client_backend-0.25.0/src/data_api/ll/wallet.rs:328-343`) rejected block `4720328` with `SqliteClientError::NonSequentialBlocks` (`zcash_client_sqlite-0.23.0/src/error.rs:369-372`: ``"`put_blocks` requires that the provided block range be sequential"``).
+- **Upstream cold-start model**:
+  - `TreeState::to_chain_state` (`zcash_client_backend-0.25.0/src/proto.rs:486-509`) deserializes all three commitment trees (`sapling_tree`, `orchard_tree`, `ironwood_tree` at `proto.rs:415-481`, yielding `CommitmentTree::empty()` only when empty) into `ChainState::new` (`zcash_client_backend-0.25.0/src/data_api/chain.rs:535-557`), wrapped by `AccountBirthday::from_treestate` (`zcash_client_backend-0.25.0/src/data_api.rs:3555-3563`).
+  - `add_account` (`zcash_client_sqlite-0.23.0/src/wallet.rs:506-567,614-655`) stores `birthday_sapling_tree_size` and `birthday_orchard_tree_size` on `accounts` and runs `rewind_to_chain_state` (`wallet.rs:4891-5055`). `update_chain_tip` (`zcash_client_sqlite-0.23.0/src/wallet/scanning.rs:655-693`) reads shard tips across all three pools bounded by `wallet_birthday`.
+  - Note: Zebra/lightwalletd returns `ironwoodTree = ""` below NU6.3/Ironwood activation (`4133999` on testnet; empty tree, size `0`) and `"000000"` at activation (`4134000`) when zero Ironwood leaves exist.
+
+### 11.2 Chosen Fix & Rejected Alternatives
+
+- **Chosen design (minimal & additive)**:
+  1. Keep `WalletHandle::init_tree_frontier(height, frontier_hex, expected_tree_size, block_hash)` unchanged for Ironwood-only callers/regtest, and add an additive N-API method `WalletHandle::init_chain_tree_state(req: JsInitChainTreeState)` sharing one internal implementation (`init_tree_states_internal`). When `saplingTreeHex` / `orchardTreeHex` (and their `expected*TreeSize`) are supplied, parse and verify sizes (`tree.size() == expected`) and insert `Retention::Checkpoint { id: height, marking: Marking::Reference }` into `with_sapling_tree_mut`, `with_orchard_tree_mut`, and `with_ironwood_tree_mut`, updating `accounts.birthday_sapling_tree_size` and `accounts.birthday_orchard_tree_size` while `blocks` is empty.
+  2. Pre-Ironwood-activation safety: allow `""` for Ironwood only when `height < get_ironwood_activation_height(network)` **and** `expected_ironwood_tree_size == 0` (and `"000000"` only when `expected_ironwood_tree_size == 0`); reject missing/empty frontiers at post-activation heights or whenever `expected_ironwood_tree_size > 0`.
+  3. Update `initWalletTreeFrontier` (`packages/sdk/src/sync.ts`) to forward `saplingTree` + `saplingCommitmentTreeSize` and `orchardTree` + `orchardCommitmentTreeSize` from `GetTreeState(B - 1)` and `CompactBlock(B - 1)` to `wallet.initChainTreeState(...)`, leaving regtest default sync from height `1` unchanged.
+- **Alternatives rejected**:
+  - *Synthesizing fake Sapling/Orchard frontiers inside `build_from_chain_state` without reading `GetTreeState`*: rejected because upstream `ShardTree` tracks real subtrees/ommers and subsequent blocks with Sapling/Orchard outputs could fail integrity checks or corrupt `accounts.birthday_*_tree_size`.
+  - *Changing `WalletHandle.open` to take `TreeState` directly*: rejected because `open` is synchronous while `GetTreeState` is an async gRPC call and altering existing parameters would violate the additive-only N-API constraint.
+  - *Scanning from height 1 on testnet/mainnet*: rejected because linear cold-start over millions of historical blocks is prohibitively slow (~4.7M testnet blocks).
+
