@@ -755,6 +755,7 @@ pub mod spendable;
 pub mod transaction;
 pub mod wallet_db;
 pub mod wallet_handle;
+pub mod wallet_store;
 
 pub use consensus::{
     get_consensus_branch_id_for_height, get_ironwood_activation_height,
