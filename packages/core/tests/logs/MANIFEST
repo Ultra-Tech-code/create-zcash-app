@@ -158,3 +158,4 @@ bf5497c7f505067baa91bcb30c14e49a2b81326c602cd93f00eeb06e53068e19  trial_full_lwd
 82253501d03a8eae52795881ef00c86c827471a5ac53e1681c7444bede6de81f  verify_lwd063.log  |  bash scripts/verify.sh
 50c4e5e3830942ff71823f771c9f1a45a45d1d0d637dc54df377f6d17348a1f0  verify_alpha7_prep.log  |  bash scripts/verify.sh
 d7df0c8fd498325f43832bf9b84b3a73f66278aac8be0714db157a56ed5740d5  verify_wallet_migration_plan.log  |  bash scripts/verify.sh
+24a7f7758f0ce5c810681f5388cbcc5aca0070ec3dcfafce12879e48ac43271d  verify_wallet_phase1.log  |  bash scripts/verify.sh
