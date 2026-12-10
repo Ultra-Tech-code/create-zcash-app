@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::consensus::get_nu6_3_activation_height;
 use crate::pending_spends::PendingSpendsManager;
-use crate::scanner::{ScanResult, Scanner};
+use crate::scanner::ScanResult;
 use crate::wallet_store::{ext_metadata_keys, WalletStore};
 use crate::DynamicNetwork;
 use incrementalmerkletree::{Marking, Position, Retention};
@@ -1219,18 +1219,88 @@ impl WalletHandle {
         let mut hashes: Vec<[u8; 32]> = Vec::with_capacity(ancestor_hashes.len());
         for b in ancestor_hashes {
             if b.len() != 32 {
-                return Err(Error::new(Status::InvalidArg, "Ancestor hash must be 32 bytes".to_string()));
+                return Err(Error::new(
+                    Status::InvalidArg,
+                    "Ancestor hash must be 32 bytes".to_string(),
+                ));
             }
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&b);
             hashes.push(arr);
         }
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        Scanner::resolve_reorg(db_guard.conn_mut(), from_height, &hashes)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        let init_frontier_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+            .and_then(|s| s.parse::<u32>().ok());
+        let init_frontier_hash = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HASH)?
+            .and_then(|h| hex::decode(h).ok());
+
+        let mut fork_height = None;
+        for (idx, hash) in hashes.iter().enumerate() {
+            let Some(h) = from_height.checked_sub(idx as u32) else {
+                break;
+            };
+            let row_hash: Option<Vec<u8>> = db_guard
+                .conn()
+                .query_row(
+                    "SELECT hash FROM blocks WHERE height = ?1",
+                    params![h as i64],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            if let Some(ref rh) = row_hash {
+                if rh.as_slice() == hash.as_slice() {
+                    fork_height = Some(h);
+                    break;
+                }
+            } else if init_frontier_h == Some(h) {
+                if let Some(ref init_h) = init_frontier_hash {
+                    if init_h.as_slice() == hash.as_slice() {
+                        fork_height = Some(h);
+                        break;
+                    }
+                }
+            }
+        }
+
+        let fork_h = fork_height.ok_or_else(|| {
+            Error::new(
+                Status::GenericFailure,
+                format!(
+                    "Reorg depth exceeded: no common ancestor found from height {} within {} blocks",
+                    from_height,
+                    hashes.len()
+                ),
+            )
+        })?;
+
+        let mut wdb = db_guard.wallet_db_mut();
+        let trunc_h = wdb
+            .transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<u32, TxExtErr> {
+                let truncated = tx_wdb
+                    .truncate_to_height(BlockHeight::from_u32(fork_h))
+                    .map_err(|e| {
+                        Error::new(
+                            Status::GenericFailure,
+                            format!("truncate_to_height failed: {e}"),
+                        )
+                    })?;
+                let trunc_u32 = u32::from(truncated);
+                ext.execute(
+                    "DELETE FROM ext_wallet_transactions WHERE height > ?1",
+                    params![trunc_u32 as i64],
+                )?;
+                Ok(trunc_u32)
+            })
+            .map_err(Error::from)?;
+
+        Ok(trunc_h)
     }
 
     /// Reserves notes for an in-flight send transaction under BEGIN IMMEDIATE.
@@ -1531,7 +1601,7 @@ impl WalletHandle {
         }
     }
 
-    /// Upserts a decrypted transaction record into wallet_transactions idempotently.
+    /// Upserts a decrypted transaction record into ext_wallet_transactions idempotently.
     #[napi]
     #[allow(clippy::too_many_arguments)]
     pub fn upsert_wallet_transaction(
@@ -1546,70 +1616,82 @@ impl WalletHandle {
         counterparty: Option<String>,
         pool: String,
     ) -> Result<()> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let conn = db_guard.conn();
-        conn.execute(
-            "INSERT INTO wallet_transactions (
-                txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())
-            ON CONFLICT(txid, action_index, direction) DO UPDATE SET
-                height = excluded.height,
-                value = excluded.value,
-                fee = excluded.fee,
-                memo = excluded.memo,
-                counterparty = excluded.counterparty,
-                pool = excluded.pool",
-            rusqlite::params![
-                txid,
-                action_index,
-                height,
-                direction,
-                value,
-                fee,
-                memo,
-                counterparty,
-                pool,
-            ],
-        ).map_err(|e| Error::new(Status::GenericFailure, format!("Failed to upsert wallet transaction: {}", e)))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            ext.execute(
+                "INSERT INTO ext_wallet_transactions (
+                    txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())
+                ON CONFLICT(txid, action_index, direction) DO UPDATE SET
+                    height = excluded.height,
+                    value = excluded.value,
+                    fee = excluded.fee,
+                    memo = excluded.memo,
+                    counterparty = excluded.counterparty,
+                    pool = excluded.pool",
+                params![
+                    txid,
+                    action_index,
+                    height,
+                    direction,
+                    value,
+                    fee,
+                    memo,
+                    counterparty,
+                    pool,
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(Error::from)?;
         Ok(())
     }
 
-    /// Queries persisted wallet_transactions ordered by block height descending.
+    /// Queries persisted ext_wallet_transactions ordered by block height descending.
     #[napi]
     pub fn get_wallet_transactions(
         &self,
         limit: Option<u32>,
         offset: Option<u32>,
     ) -> Result<Vec<JsPersistedTransaction>> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
         let lim = limit.unwrap_or(100);
         let off = offset.unwrap_or(0);
 
-        let mut stmt = conn.prepare(
-            "SELECT id, txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
-             FROM wallet_transactions
-             ORDER BY height DESC, id DESC
-             LIMIT ?1 OFFSET ?2"
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
+                 FROM ext_wallet_transactions
+                 ORDER BY height DESC, id DESC
+                 LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
-        let rows = stmt.query_map(rusqlite::params![lim, off], |row| {
-            Ok(JsPersistedTransaction {
-                id: row.get(0)?,
-                txid: row.get(1)?,
-                action_index: row.get(2)?,
-                height: row.get(3)?,
-                direction: row.get(4)?,
-                value: row.get(5)?,
-                fee: row.get(6)?,
-                memo: row.get(7)?,
-                counterparty: row.get(8)?,
-                pool: row.get(9)?,
-                created_at: row.get(10)?,
+        let rows = stmt
+            .query_map(params![lim, off], |row| {
+                Ok(JsPersistedTransaction {
+                    id: row.get(0)?,
+                    txid: row.get(1)?,
+                    action_index: row.get(2)?,
+                    height: row.get(3)?,
+                    direction: row.get(4)?,
+                    value: row.get(5)?,
+                    fee: row.get(6)?,
+                    memo: row.get(7)?,
+                    counterparty: row.get(8)?,
+                    pool: row.get(9)?,
+                    created_at: row.get(10)?,
+                })
             })
-        }).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
         let mut txs = Vec::new();
         for r in rows {
@@ -1621,27 +1703,48 @@ impl WalletHandle {
     /// Returns all distinct transaction IDs (and their heights) that touched the wallet in the given block range.
     #[napi]
     pub fn get_touched_transactions(&self, min_height: u32, max_height: u32) -> Result<Vec<JsTouchedTx>> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
 
-        let mut stmt = conn.prepare(
-            "SELECT DISTINCT txid, height FROM (
-                SELECT txid, height FROM received_notes WHERE height >= ?1 AND height <= ?2
-                UNION
-                SELECT spent_in_txid AS txid, spent_at_height AS height FROM received_notes 
-                WHERE spent_at_height >= ?1 AND spent_at_height <= ?2 AND spent_in_txid IS NOT NULL
-             ) WHERE txid IS NOT NULL"
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT t.txid, t.mined_height
+                 FROM transactions t
+                 WHERE t.mined_height IS NOT NULL
+                   AND t.mined_height >= ?1
+                   AND t.mined_height <= ?2
+                   AND (
+                     EXISTS (
+                       SELECT 1 FROM ironwood_received_notes rn
+                       WHERE rn.transaction_id = t.id_tx
+                         AND rn.account_id = (SELECT id FROM accounts WHERE uuid = ?3)
+                     )
+                     OR EXISTS (
+                       SELECT 1 FROM ironwood_received_note_spends sp
+                       JOIN ironwood_received_notes rn ON rn.id = sp.ironwood_received_note_id
+                       WHERE sp.transaction_id = t.id_tx
+                         AND rn.account_id = (SELECT id FROM accounts WHERE uuid = ?3)
+                     )
+                   )",
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
-        let rows = stmt.query_map(rusqlite::params![min_height, max_height], |row| {
-            let txid_bytes: Vec<u8> = row.get(0)?;
-            let height: u32 = row.get(1)?;
-            Ok(JsTouchedTx {
-                txid_bytes: Buffer::from(txid_bytes),
-                height,
-            })
-        }).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let rows = stmt
+            .query_map(
+                params![min_height, max_height, self.account_uuid.expose_uuid()],
+                |row| {
+                    let txid_bytes: Vec<u8> = row.get(0)?;
+                    let height: u32 = row.get(1)?;
+                    Ok(JsTouchedTx {
+                        txid_bytes: Buffer::from(txid_bytes),
+                        height,
+                    })
+                },
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
         let mut touched = Vec::new();
         for r in rows {
@@ -1650,56 +1753,81 @@ impl WalletHandle {
         Ok(touched)
     }
 
-    /// Records a transaction fetch attempt in the persistent retry queue.
+    /// Records a transaction fetch attempt in the persistent retry queue (ext_tx_fetch_queue).
     #[napi]
-    pub fn record_tx_fetch_attempt(&self, txid: String, height: u32, status: String, error: Option<String>) -> Result<()> {
-        let db_guard = self.db.lock()
+    pub fn record_tx_fetch_attempt(
+        &self,
+        txid: String,
+        height: u32,
+        status: String,
+        error: Option<String>,
+    ) -> Result<()> {
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let conn = db_guard.conn();
-        conn.execute(
-            "INSERT INTO tx_fetch_queue (txid, height, status, attempts, last_error, updated_at)
-             VALUES (?1, ?2, ?3, 1, ?4, unixepoch())
-             ON CONFLICT(txid) DO UPDATE SET
-                 status = excluded.status,
-                 attempts = tx_fetch_queue.attempts + 1,
-                 last_error = excluded.last_error,
-                 updated_at = excluded.updated_at",
-            rusqlite::params![txid, height, status, error],
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            ext.execute(
+                "INSERT INTO ext_tx_fetch_queue (txid, height, status, attempts, last_error, updated_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, unixepoch())
+                 ON CONFLICT(txid) DO UPDATE SET
+                     status = excluded.status,
+                     attempts = ext_tx_fetch_queue.attempts + 1,
+                     last_error = excluded.last_error,
+                     updated_at = excluded.updated_at",
+                params![txid, height, status, error],
+            )?;
+            Ok(())
+        })
+        .map_err(Error::from)?;
         Ok(())
     }
 
     /// Returns counts of pending and failed transaction fetches.
     #[napi]
     pub fn get_tx_fetch_counts(&self) -> Result<JsTxFetchStatus> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
-        let pending: u32 = conn.query_row(
-            "SELECT COUNT(*) FROM tx_fetch_queue WHERE status = 'pending'",
-            [],
-            |r| r.get(0),
-        ).unwrap_or(0);
-        let failed: u32 = conn.query_row(
-            "SELECT COUNT(*) FROM tx_fetch_queue WHERE status = 'failed'",
-            [],
-            |r| r.get(0),
-        ).unwrap_or(0);
+        let pending: u32 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM ext_tx_fetch_queue WHERE status = 'pending'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let failed: u32 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM ext_tx_fetch_queue WHERE status = 'failed'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
         Ok(JsTxFetchStatus {
             pending_count: pending,
             failed_count: failed,
         })
     }
 
-    /// Deletes wallet_transactions rows at height >= from_height (e.g. on chain reorganization).
+    /// Deletes ext_wallet_transactions rows at height >= from_height (e.g. on chain reorganization).
     #[napi]
     pub fn delete_wallet_transactions_from_height(&self, from_height: u32) -> Result<u32> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let count = db_guard.conn().execute(
-            "DELETE FROM wallet_transactions WHERE height >= ?1",
-            rusqlite::params![from_height as i64],
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let count = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "DELETE FROM ext_wallet_transactions WHERE height >= ?1",
+                    params![from_height as i64],
+                )?)
+            })
+            .map_err(Error::from)?;
         Ok(count as u32)
     }
 
