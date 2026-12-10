@@ -995,12 +995,10 @@ impl WalletHandle {
         let ufvk_fingerprint = hex::encode(fvk.to_bytes());
         let activation_h = get_nu6_3_activation_height(&network_str)
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        let birthday_h = birthday.unwrap_or_else(|| {
-            if matches!(network, DynamicNetwork::Regtest(_)) {
-                1
-            } else {
-                activation_h
-            }
+        let birthday_h = birthday.unwrap_or(if matches!(network, DynamicNetwork::Regtest(_)) {
+            1
+        } else {
+            activation_h
         });
 
         let mut store = WalletStore::open_or_create(
