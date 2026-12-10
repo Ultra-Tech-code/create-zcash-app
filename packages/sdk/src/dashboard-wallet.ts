@@ -3,7 +3,64 @@ import os from 'os';
 import path from 'path';
 import { WalletHandle } from '@zcash-app/core';
 import { ZcashClient } from './client.js';
+import { isWatchOnly } from './keys.js';
 import { syncWallet, SyncOptions } from './sync.js';
+import { Account, WatchOnlyAccount } from './types.js';
+
+export const LEGACY_WALLET_DB_ERROR_PREFIX = '[LEGACY_WALLET_DB]';
+
+/**
+ * Thrown when `WalletHandle.open` encounters a pre-0.1.0-alpha.8 SQLite wallet database
+ * that cannot be migrated in place without losing state or risking data corruption.
+ */
+export class LegacyWalletDbError extends Error {
+  readonly code = 'LEGACY_WALLET_DB';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'LegacyWalletDbError';
+  }
+}
+
+export function wrapLegacyWalletDbError(err: unknown): unknown {
+  if (err instanceof LegacyWalletDbError) {
+    return err;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  if (msg.includes(LEGACY_WALLET_DB_ERROR_PREFIX)) {
+    return new LegacyWalletDbError(msg);
+  }
+  return err;
+}
+
+export interface OpenWalletOptions {
+  dbPath: string;
+  account: Account | WatchOnlyAccount;
+  accountId?: string;
+  birthday?: number;
+}
+
+/**
+ * Opens a `WalletHandle` for an `Account` or `WatchOnlyAccount`, automatically forwarding
+ * `isWatchOnly(account)` so UFVK-only accounts are imported as `AccountPurpose::ViewOnly`,
+ * and wrapping legacy alpha.x database rejections in `LegacyWalletDbError`.
+ */
+export function openWallet(options: OpenWalletOptions): WalletHandle {
+  const { dbPath, account, accountId, birthday } = options;
+  const watchOnly = isWatchOnly(account);
+  try {
+    return WalletHandle.open(
+      dbPath,
+      account.network,
+      account.getUnifiedFullViewingKey(),
+      accountId,
+      birthday,
+      watchOnly
+    );
+  } catch (err) {
+    throw wrapLegacyWalletDbError(err);
+  }
+}
 
 /**
  * SECURITY NOTICE:
@@ -60,7 +117,8 @@ export function getDashboardWallet(
   network: string,
   accountId: string,
   ufvk: string,
-  birthday?: number
+  birthday?: number,
+  watchOnly: boolean = true
 ): WalletHandle {
   const cacheKey = `${network.toLowerCase()}:${accountId.toLowerCase()}`;
   const existing = walletCache.get(cacheKey);
@@ -69,7 +127,12 @@ export function getDashboardWallet(
   }
 
   const dbPath = getDashboardWalletPath(network, accountId);
-  const wallet = WalletHandle.open(dbPath, network, ufvk, accountId, birthday);
+  let wallet: WalletHandle;
+  try {
+    wallet = WalletHandle.open(dbPath, network, ufvk, accountId, birthday, watchOnly);
+  } catch (err) {
+    throw wrapLegacyWalletDbError(err);
+  }
 
   // Enforce 0600 on the database file
   if (fs.existsSync(dbPath)) {
