@@ -330,6 +330,22 @@ Verified against `zcash_client_backend-0.25.0/src/data_api/locking.rs:18-46,275-
 2. **Process crash during proving (no wall-clock 120s heartbeat)**:
    - Always pass a tight advisory `for_blocks` window (default `4` blocks, overriding `reserveNotes` only for the advisory lock duration rather than full `+120` expiry) when acquiring `OutputLockStore` locks. If a process crashes mid-proving without calling `cancelReservation`, the advisory lock clears automatically after `for_blocks` blocks.
 
+### 6.3 Final Phase 3 Lock Horizon & Reorg Expiry Semantics
+
+Verified from `packages/core/src/wallet_handle.rs` and upstream crate sources during Phase 3 implementation (`wallet_phase3_locking_test.rs`):
+
+- **Advisory lock horizon (`chain_tip + 4`) & off-by-one vs `target_height`**:
+  - Upstream `OutputLockStore::lock_outputs` uses `output_lockable_condition` (`zcash_client_sqlite-0.23.0/src/wallet/locking.rs:400-402`): an output is lockable when `lock_expiry_height IS NULL OR lock_expiry_height <= :chain_tip OR lock_owner = :owner`.
+  - Upstream note eligibility (`is_locked_at` and `output_eligible_condition`, `zcash_client_sqlite-0.23.0/src/wallet/locking.rs:242-244,275-284`) compares against `target_height = chain_tip + 1`: a note is excluded while `lock_expiry_height >= :target_height` and selectable again when `lock_expiry_height < :target_height` (`chain_tip >= lock_expiry_height`).
+  - Off-by-one note: upstream `propose_transfer` (`zcash_client_backend-0.25.0/src/data_api/wallet.rs:942-945`) computes `target_height + for_blocks` (`= chain_tip + 5` for `for_blocks = 4`). Phase 3 `reserve_notes` follows Plan Decision #4 literally with `lock_expiry_height = tip_height + 4` (`ADVISORY_LOCK_HORIZON_BLOCKS = 4`): locked for `4` target blocks (`tip + 1 ..= tip + 4`, still locked at `tip + 3`), and automatically released at `tip + 4` (`target_height = tip + 5 > lock_expiry_height`).
+- **Built transaction expiry & `refreshHeartbeat` / `cancelReservation`**:
+  - `buildAndProveTransaction` preserves the full caller/tx `expiry_height` (`targetHeight + expiryDelta`) on the built V6 transaction and `SentTransaction` stored via `WalletWrite::store_transactions_to_be_sent` (`zcash_client_sqlite-0.23.0/src/wallet.rs:3781-3946`), while extending the advisory lock on the selected outputs to `tip_height + 4`.
+  - `refreshHeartbeat` no longer updates a 120-second wall-clock timestamp (`ext_pending_spends` was dropped in migration `ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID`); it extends still-active (`lock_expiry_height >= target_height`) `lock_owner` locks to `chain_tip + 4` via `OutputLockStore::lock_outputs` and returns `0` if expired or already cleared.
+  - `cancelReservation` calls `OutputLockStore::unlock_output` for every locked output owned by that reservation.
+- **Stuck-funds-after-reorg & ViewOnly enforcement**:
+  - When a mined spend transaction stored via `store_transactions_to_be_sent` is reorged out (`resolveReorg` -> `truncate_to_height`), `transactions.mined_height` becomes `NULL`, the `ironwood_received_note_spends` link remains, and the spent note stays excluded from `getWalletSummary` and `querySpendableNotes` until chain height advances so `target_height > tx.expiry_height` (unless re-mined).
+  - `AccountPurpose::ViewOnly` accounts reject `reserveNotes`, `markBroadcast`, and `markBroadcastWithReservation`.
+
 ---
 
 ## 7. Test Plan
