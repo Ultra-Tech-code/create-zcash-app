@@ -9,7 +9,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::consensus::get_nu6_3_activation_height;
-use crate::pending_spends::PendingSpendsManager;
 use crate::scanner::ScanResult;
 use crate::wallet_store::{ext_metadata_keys, WalletStore};
 use crate::DynamicNetwork;
@@ -708,32 +707,133 @@ impl Task for BuildTransactionTask {
             .ok_or_else(|| Error::new(Status::InvalidArg, format!("Invalid recipient address: {}", self.req.recipient_address)))?;
 
         // 1. Fetch spendable notes and compute Merkle paths under DB lock
-        let mut spends: Vec<crate::transaction::SpendInput> = Vec::new();
-        let mut total_spends: u64 = 0;
-        {
-            let db_guard = self.db.lock()
+        let fvk = FullViewingKey::from(&sk);
+        let (spends, total_spends): (Vec<crate::transaction::SpendInput>, u64) = {
+            let mut total_spends: u64 = 0;
+            let mut db_guard = self
+                .db
+                .lock()
                 .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-            // Refresh heartbeat before starting
+            // Refresh heartbeat on ext_pending_spends shim before starting proving
             let pid = std::process::id();
-            let _ = crate::pending_spends::PendingSpendsManager::refresh_heartbeat(db_guard.conn(), &res_id, pid);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let _ = db_guard.wallet_db_mut().transactionally_with_extension(
+                |_, ext| -> std::result::Result<(), TxExtErr> {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET heartbeat_at = ?1
+                         WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
+                        params![now, &res_id[..], pid as i64],
+                    )?;
+                    Ok(())
+                },
+            );
 
-            let all_spendable = crate::spendable::query_notes_for_builder(db_guard.conn(), self.req.anchor_height, &self.req.spendable_note_ids)
-                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-
-            for note_id in &self.req.spendable_note_ids {
-                let note = all_spendable.iter().find(|n| n.id == *note_id)
-                    .ok_or_else(|| Error::new(Status::GenericFailure, format!("Note {} not spendable at anchor height {}", note_id, self.req.anchor_height)))?;
-                total_spends += note.value_zatoshis;
-                spends.push(crate::transaction::SpendInput::new(note.note, note.merkle_path.clone()));
+            struct BuilderNoteRow {
+                diversifier: Vec<u8>,
+                value: i64,
+                rho: Vec<u8>,
+                rseed: Vec<u8>,
+                tree_pos: i64,
+                scope_code: Option<i64>,
+                note_version: i64,
             }
-        }
+
+            let mut loaded_rows = Vec::with_capacity(self.req.spendable_note_ids.len());
+            for note_id in &self.req.spendable_note_ids {
+                let row_opt: Option<BuilderNoteRow> = db_guard
+                    .conn()
+                    .query_row(
+                        "SELECT rn.diversifier, rn.value, rn.rho, rn.rseed,
+                                rn.commitment_tree_position, rn.recipient_key_scope, rn.note_version
+                         FROM ironwood_received_notes rn
+                         JOIN transactions t ON t.id_tx = rn.transaction_id
+                         WHERE rn.id = ?1
+                           AND t.mined_height IS NOT NULL
+                           AND t.mined_height <= ?2
+                           AND rn.commitment_tree_position IS NOT NULL
+                           AND NOT EXISTS (
+                               SELECT 1 FROM ironwood_received_note_spends sp
+                               JOIN transactions st ON st.id_tx = sp.transaction_id
+                               WHERE sp.ironwood_received_note_id = rn.id
+                                 AND st.mined_height IS NOT NULL
+                           )",
+                        params![note_id, self.req.anchor_height as i64],
+                        |r| {
+                            Ok(BuilderNoteRow {
+                                diversifier: r.get(0)?,
+                                value: r.get(1)?,
+                                rho: r.get(2)?,
+                                rseed: r.get(3)?,
+                                tree_pos: r.get(4)?,
+                                scope_code: r.get(5)?,
+                                note_version: r.get(6)?,
+                            })
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+                let row = row_opt.ok_or_else(|| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!(
+                            "Note {} not spendable at anchor height {}",
+                            note_id, self.req.anchor_height
+                        ),
+                    )
+                })?;
+                loaded_rows.push(row);
+            }
+
+            let anchor_checkpoint = BlockHeight::from_u32(self.req.anchor_height);
+            let mut wdb = db_guard.wallet_db_mut();
+            let spends = wdb
+                .with_ironwood_tree_mut::<_, Vec<crate::transaction::SpendInput>, ShardTreeError<CommitmentTreeError>>(|tree| {
+                    let mut out = Vec::with_capacity(loaded_rows.len());
+                    for row in &loaded_rows {
+                        if row.tree_pos < 0 {
+                            continue;
+                        }
+                        let pos = Position::from(row.tree_pos as u64);
+                        if let Some(merkle_path) = tree.witness_at_checkpoint_id(pos, &anchor_checkpoint)? {
+                            if let Ok((_recipient, note, _cmx)) = derive_ironwood_note_parts(
+                                &fvk,
+                                &row.diversifier,
+                                row.value,
+                                &row.rho,
+                                &row.rseed,
+                                row.scope_code,
+                                row.note_version,
+                            ) {
+                                total_spends += row.value as u64;
+                                out.push(crate::transaction::SpendInput::new(note, merkle_path.into()));
+                            }
+                        }
+                    }
+                    Ok(out)
+                })
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Tree witness query error: {e:?}")))?
+                .unwrap_or_default();
+
+            if spends.len() != self.req.spendable_note_ids.len() {
+                return Err(Error::new(
+                    Status::GenericFailure,
+                    format!(
+                        "One or more selected notes could not be witnessed at anchor height {}",
+                        self.req.anchor_height
+                    ),
+                ));
+            }
+            (spends, total_spends)
+        };
 
         if (total_spends as i64) < self.req.amount_zatoshis {
             return Err(Error::new(Status::GenericFailure, format!("Insufficient funds: spends total {} zatoshis < send amount {}", total_spends, self.req.amount_zatoshis)));
         }
-
-        let fvk = FullViewingKey::from(&sk);
 
         // 2. Compute fee using standard ZIP 317 fee rule
         let num_spends = spends.len();
@@ -1058,6 +1158,23 @@ impl WalletHandle {
                     .unwrap_or(0);
                 spendable_balance_zatoshis = total_balance_zatoshis;
             }
+            // Deduct Phase 2 reservation shim holds (ext_pending_spends) not already locked via OutputLockStore
+            let shim_reserved: i64 = db_guard
+                .conn()
+                .query_row(
+                    "SELECT COALESCE(SUM(rn.value), 0)
+                     FROM ironwood_received_notes rn
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?2)
+                       AND rn.nf IN (
+                           SELECT nullifier FROM ext_pending_spends
+                           WHERE state IN ('reserved', 'broadcast', 'mined')
+                       )",
+                    params![self.account_uuid.expose_uuid(), target_height],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            spendable_balance_zatoshis = spendable_balance_zatoshis.saturating_sub(shim_reserved);
         }
 
         Ok(WalletSummary {
@@ -1119,6 +1236,10 @@ impl WalletHandle {
                        AND rn.commitment_tree_position IS NOT NULL
                        AND rn.nf IS NOT NULL
                        AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?4)
+                       AND rn.nf NOT IN (
+                           SELECT nullifier FROM ext_pending_spends
+                           WHERE state IN ('reserved', 'broadcast', 'mined')
+                       )
                        AND NOT EXISTS (
                            SELECT 1 FROM ironwood_received_note_spends sp
                            JOIN transactions st ON st.id_tx = sp.transaction_id
@@ -1312,67 +1433,165 @@ impl WalletHandle {
         expiry_height: u32,
     ) -> Result<()> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(&txid);
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let tip_height: u32 = db_guard.conn()
-            .query_row("SELECT height FROM scanned_blocks ORDER BY height DESC LIMIT 1", [], |r| r.get(0))
+        let tip_height: u32 = db_guard
+            .conn()
+            .query_row("SELECT height FROM blocks ORDER BY height DESC LIMIT 1", [], |r| {
+                r.get(0)
+            })
             .unwrap_or(0);
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
+            .as_secs() as i64;
+        let stale_threshold =
+            now.saturating_sub(crate::pending_spends::DEFAULT_STALE_RESERVATION_TIMEOUT_SECS as i64);
+        let pid = std::process::id() as i64;
 
         let mut note_pairs = Vec::with_capacity(notes.len());
         for note_id in notes {
-            let nf_bytes: Vec<u8> = db_guard.conn()
-                .query_row("SELECT nullifier FROM received_notes WHERE id = ?1", rusqlite::params![note_id], |r| r.get(0))
-                .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to find note {}: {}", note_id, e)))?;
+            let nf_bytes: Vec<u8> = db_guard
+                .conn()
+                .query_row(
+                    "SELECT nf FROM ironwood_received_notes WHERE id = ?1 AND nf IS NOT NULL",
+                    params![note_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Failed to find note {}: {}", note_id, e),
+                    )
+                })?;
 
             if nf_bytes.len() != 32 {
-                return Err(Error::new(Status::GenericFailure, "Corrupt nullifier in DB".to_string()));
+                return Err(Error::new(
+                    Status::GenericFailure,
+                    "Corrupt nullifier in DB".to_string(),
+                ));
             }
             let mut nf_arr = [0u8; 32];
             nf_arr.copy_from_slice(&nf_bytes);
             note_pairs.push((note_id, nf_arr));
         }
 
-        let pid = std::process::id();
-        PendingSpendsManager::reserve_notes(
-            db_guard.conn_mut(),
-            &note_pairs,
-            &txid_arr,
-            expiry_height,
-            pid,
-            tip_height,
-        )
-        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            // Reap expired or stale ('reserved' > 120s heartbeat) shim reservations first.
+            ext.execute(
+                "DELETE FROM ext_pending_spends
+                 WHERE (expiry_height <= ?1)
+                    OR (state = 'reserved' AND heartbeat_at < ?2)",
+                params![tip_height as i64, stale_threshold],
+            )?;
+
+            for (note_id, nullifier) in &note_pairs {
+                let is_spent: bool = ext
+                    .query_row(
+                        "SELECT EXISTS(
+                             SELECT 1 FROM ironwood_received_note_spends sp
+                             JOIN transactions st ON st.id_tx = sp.transaction_id
+                             WHERE sp.ironwood_received_note_id = ?1
+                               AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height > ?2)
+                         )",
+                        params![note_id, tip_height as i64],
+                        |r| r.get(0),
+                    )?;
+                if is_spent {
+                    return Err(TxExtErr::Napi(Error::new(
+                        Status::GenericFailure,
+                        format!("Note {} is already confirmed spent on chain", note_id),
+                    )));
+                }
+
+                if let Err(e) = ext.execute(
+                    "INSERT INTO ext_pending_spends (nullifier, note_id, txid, created_at, expiry_height, state, owner_pid, heartbeat_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'reserved', ?6, ?7)",
+                    params![
+                        &nullifier[..],
+                        note_id,
+                        &txid_arr[..],
+                        now,
+                        expiry_height as i64,
+                        pid,
+                        now,
+                    ],
+                ) {
+                    return Err(TxExtErr::Napi(Error::new(
+                        Status::GenericFailure,
+                        format!("Note {} is already reserved in ext_pending_spends: {}", note_id, e),
+                    )));
+                }
+            }
+
+            Ok(())
+        })
+        .map_err(Error::from)?;
+
+        Ok(())
     }
 
     fn mark_broadcast_internal(&self, txid: &[u8], reservation_id: Option<&[u8]>) -> Result<u32> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(txid);
 
         let mut res_arr = [0u8; 32];
-        let res_ref = if let Some(r) = reservation_id {
+        let has_res = if let Some(r) = reservation_id {
             if r.len() != 32 {
-                return Err(Error::new(Status::InvalidArg, "reservation_id must be 32 bytes".to_string()));
+                return Err(Error::new(
+                    Status::InvalidArg,
+                    "reservation_id must be 32 bytes".to_string(),
+                ));
             }
             res_arr.copy_from_slice(r);
-            Some(&res_arr)
+            true
         } else {
-            None
+            false
         };
 
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let updated = PendingSpendsManager::mark_broadcast_with_reservation(db_guard.conn(), &txid_arr, res_ref)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let updated = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                let rows = if has_res {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET state = 'broadcast', txid = ?1
+                         WHERE txid = ?2 AND state = 'reserved'",
+                        params![&txid_arr[..], &res_arr[..]],
+                    )?
+                } else {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET state = 'broadcast'
+                         WHERE txid = ?1 AND state = 'reserved'",
+                        params![&txid_arr[..]],
+                    )?
+                };
+                Ok(rows)
+            })
+            .map_err(Error::from)?;
 
         Ok(updated as u32)
     }
@@ -1393,16 +1612,35 @@ impl WalletHandle {
     #[napi]
     pub fn refresh_heartbeat(&self, reservation_id: Buffer) -> Result<u32> {
         if reservation_id.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "reservation_id must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "reservation_id must be 32 bytes".to_string(),
+            ));
         }
         let mut res_arr = [0u8; 32];
         res_arr.copy_from_slice(&reservation_id);
 
-        let db_guard = self.db.lock()
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
+            .as_secs() as i64;
+        let pid = std::process::id() as i64;
+
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let updated = PendingSpendsManager::refresh_heartbeat(db_guard.conn(), &res_arr, std::process::id())
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let updated = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "UPDATE ext_pending_spends SET heartbeat_at = ?1
+                     WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
+                    params![now, &res_arr[..], pid],
+                )?)
+            })
+            .map_err(Error::from)?;
 
         Ok(updated as u32)
     }
@@ -1439,16 +1677,29 @@ impl WalletHandle {
     #[napi]
     pub fn cancel_reservation(&self, txid: Buffer) -> Result<u32> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(&txid);
 
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let deleted = PendingSpendsManager::cancel_reservation(db_guard.conn(), &txid_arr)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let deleted = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "DELETE FROM ext_pending_spends
+                     WHERE txid = ?1 AND state = 'reserved'",
+                    params![&txid_arr[..]],
+                )?)
+            })
+            .map_err(Error::from)?;
 
         Ok(deleted as u32)
     }
@@ -1601,7 +1852,7 @@ impl WalletHandle {
         }
     }
 
-    /// Upserts a decrypted transaction record into ext_wallet_transactions idempotently.
+    /// Upserts a decrypted transaction record into wallet_transactions idempotently.
     #[napi]
     #[allow(clippy::too_many_arguments)]
     pub fn upsert_wallet_transaction(
@@ -1651,7 +1902,7 @@ impl WalletHandle {
         Ok(())
     }
 
-    /// Queries persisted ext_wallet_transactions ordered by block height descending.
+    /// Queries persisted wallet_transactions ordered by block height descending.
     #[napi]
     pub fn get_wallet_transactions(
         &self,
@@ -1753,7 +2004,7 @@ impl WalletHandle {
         Ok(touched)
     }
 
-    /// Records a transaction fetch attempt in the persistent retry queue (ext_tx_fetch_queue).
+    /// Records a transaction fetch attempt in the persistent retry queue.
     #[napi]
     pub fn record_tx_fetch_attempt(
         &self,
@@ -1812,7 +2063,7 @@ impl WalletHandle {
         })
     }
 
-    /// Deletes ext_wallet_transactions rows at height >= from_height (e.g. on chain reorganization).
+    /// Deletes wallet_transactions rows at height >= from_height (e.g. on chain reorganization).
     #[napi]
     pub fn delete_wallet_transactions_from_height(&self, from_height: u32) -> Result<u32> {
         let mut db_guard = self
@@ -1856,8 +2107,7 @@ impl WalletHandle {
     /// frontier hex at height B - 1, and verifies that the parsed tree size equals expected_tree_size
     /// (the CompactBlock ironwoodCommitmentTreeSize at B - 1).
     ///
-    /// Inserts the starting checkpoint into upstream `WalletCommitmentTrees` (`ironwood_tree_*`)
-    /// and stores cold-start metadata in `ext_wallet_metadata` without inserting synthetic `blocks` rows.
+    /// Inserts the starting checkpoint into ShardTree and records the checkpoint block in scanned_blocks.
     /// This operation is idempotent: if the tree is already initialized at this height with the matching
     /// tree size and root, it returns Ok with `already_initialized: true`.
     #[napi]
