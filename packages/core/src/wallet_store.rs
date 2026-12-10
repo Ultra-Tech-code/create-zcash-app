@@ -39,9 +39,13 @@ pub const ALPHA8_EXT_MIGRATION_ID: Uuid =
     Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0801);
 
 /// Fixed UUID for the Phase 2 reservation shim migration (`ext_pending_spends`).
-/// Removed in Phase 3 when `OutputLockStore` + `store_transactions_to_be_sent` replace the shim.
+/// Left unmodified in migration history; superseded by `ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID`.
 pub const ALPHA8_PHASE2_SHIM_MIGRATION_ID: Uuid =
     Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0802);
+
+/// Fixed UUID for the Phase 3 migration dropping the temporary `ext_pending_spends` shim.
+pub const ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID: Uuid =
+    Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0803);
 
 /// Metadata keys stored in `ext_wallet_metadata`.
 pub mod ext_metadata_keys {
@@ -214,12 +218,44 @@ impl RusqliteMigration for Phase2ReservationShimMigration {
     }
 }
 
+/// Phase 3 migration dropping the temporary `ext_pending_spends` table after switching
+/// to upstream `OutputLockStore` + `WalletWrite::store_transactions_to_be_sent`.
+struct Phase3DropPendingSpendsMigration;
+
+impl Migration<Uuid> for Phase3DropPendingSpendsMigration {
+    fn id(&self) -> Uuid {
+        ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID
+    }
+
+    fn dependencies(&self) -> HashSet<Uuid> {
+        [ALPHA8_PHASE2_SHIM_MIGRATION_ID].into_iter().collect()
+    }
+
+    fn description(&self) -> &'static str {
+        "Drop temporary Phase 2 ext_pending_spends reservation shim table."
+    }
+}
+
+impl RusqliteMigration for Phase3DropPendingSpendsMigration {
+    type Error = WalletMigrationError;
+
+    fn up(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), Self::Error> {
+        transaction.execute_batch(
+            "DROP INDEX IF EXISTS ext_idx_pending_spends_txid;
+             DROP INDEX IF EXISTS ext_idx_pending_spends_state;
+             DROP TABLE IF EXISTS ext_pending_spends;",
+        )?;
+        Ok(())
+    }
+}
+
 /// Returns the list of external `schemerz` migrations required by `alpha.8`.
 pub fn alpha8_external_migrations() -> Vec<Box<dyn RusqliteMigration<Error = WalletMigrationError>>>
 {
     vec![
         Box::new(Alpha8ExternalSchemaMigration),
         Box::new(Phase2ReservationShimMigration),
+        Box::new(Phase3DropPendingSpendsMigration),
     ]
 }
 
@@ -574,6 +610,7 @@ mod tests {
             assert!(table_exists("ext_ironwood_note_meta"));
             assert!(table_exists("ext_wallet_transactions"));
             assert!(table_exists("ext_tx_fetch_queue"));
+            assert!(!table_exists("ext_pending_spends"));
         }
 
         // Re-open must be idempotent

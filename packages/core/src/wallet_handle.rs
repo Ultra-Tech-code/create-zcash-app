@@ -22,22 +22,33 @@ use rusqlite::{params, OptionalExtension};
 use sapling_crypto::Node as SaplingNode;
 use shardtree::error::ShardTreeError;
 use shardtree::store::ShardStore as _;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use zcash_address::ZcashAddress;
 use zcash_client_backend::data_api::chain::{scan_cached_blocks, BlockSource, ChainState};
-use zcash_client_backend::data_api::wallet::ConfirmationsPolicy;
+use zcash_client_backend::data_api::locking::{LockError, LockOwner, OutputLockStore};
+use zcash_client_backend::data_api::wallet::{ConfirmationsPolicy, TargetHeight};
 use zcash_client_backend::data_api::{
-    Account as _, AccountBirthday, AccountPurpose, WalletCommitmentTrees, WalletRead, WalletWrite,
+    Account as _, AccountBirthday, AccountPurpose, SentTransaction, SentTransactionOutput,
+    WalletCommitmentTrees, WalletRead, WalletWrite,
 };
 use zcash_client_backend::proto::compact_formats::CompactBlock as BackendCompactBlock;
 use zcash_client_backend::proto::service::TreeState as BackendTreeState;
+use zcash_client_backend::wallet::{Note as WalletNote, OutputRef, Recipient};
+use zcash_client_backend::{decrypt_transaction, TransferType};
 use zcash_client_sqlite::wallet::commitment_tree::Error as CommitmentTreeError;
 use zcash_client_sqlite::AccountUuid;
+use zcash_keys::keys::UnifiedFullViewingKey;
 use zcash_primitives::block::BlockHash;
 use zcash_primitives::merkle_tree::{read_commitment_tree, write_commitment_tree};
 use zcash_primitives::transaction::fees::transparent::InputSize;
 use zcash_primitives::transaction::fees::zip317::FeeRule;
 use zcash_primitives::transaction::fees::FeeRule as _;
+use zcash_primitives::transaction::TxId;
 use zcash_protocol::consensus::BlockHeight;
+use zcash_protocol::memo::MemoBytes;
+use zcash_protocol::value::Zatoshis;
+use zcash_protocol::{PoolType, ShieldedPool};
 
 static GLOBAL_PROVING_KEY: OnceLock<ProvingKey> = OnceLock::new();
 
@@ -145,6 +156,13 @@ const EXT_KEY_CHAIN_FRONTIER_PREFIX: &str = "chain_frontier:";
 /// multi-batch syncs and `resolve_reorg` never depend on `ShardTree::frontier()` after
 /// old checkpoints have been pruned.
 const CHAIN_FRONTIER_RETAIN_WINDOW: u32 = 105;
+
+/// Advisory `OutputLockStore` lock horizon in blocks from the local chain tip (Plan Decision #4).
+/// Because `zcash_client_sqlite` evaluates expiry as `lock_expiry_height <= chain_tip`
+/// (`target_height = chain_tip + 1`), setting `lock_expiry_height = chain_tip + 4` keeps the
+/// output locked for 4 target blocks (`chain_tip + 1 ..= chain_tip + 4`) and automatically
+/// releases if a process crashes mid-proving without blocking funds for the full `+120` tx expiry.
+const ADVISORY_LOCK_HORIZON_BLOCKS: u32 = 4;
 
 enum TxExtErr {
     Sqlite(rusqlite::Error),
@@ -900,14 +918,132 @@ pub struct JsBuiltTransaction {
     pub expiry_height: u32,
 }
 
+pub struct StagedSentTx {
+    pub tx: zcash_primitives::transaction::Transaction,
+    pub created: time::OffsetDateTime,
+    pub target_height: TargetHeight,
+    pub fee: Zatoshis,
+    pub outputs: Vec<SentTransactionOutput<AccountUuid>>,
+    pub note_ids: Vec<i64>,
+    pub reservation_id: [u8; 32],
+}
+
+fn ensure_spending_account(
+    wdb: &crate::wallet_store::BorrowedSqliteWalletDb<'_>,
+    account_uuid: AccountUuid,
+) -> Result<()> {
+    let acct = wdb
+        .get_account(account_uuid)
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to read account: {e}")))?
+        .ok_or_else(|| Error::new(Status::GenericFailure, "Wallet account not found".to_string()))?;
+    if matches!(acct.purpose(), AccountPurpose::ViewOnly) {
+        return Err(Error::new(
+            Status::GenericFailure,
+            "Account is watch-only (AccountPurpose::ViewOnly) and cannot reserve notes or store sent transactions".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+fn fetch_output_refs_for_notes(
+    conn: &rusqlite::Connection,
+    account_uuid: AccountUuid,
+    notes: &[i64],
+) -> Result<Vec<(i64, OutputRef)>> {
+    let mut refs = Vec::with_capacity(notes.len());
+    for &note_id in notes {
+        let row: Option<(Vec<u8>, u32)> = conn
+            .query_row(
+                "SELECT t.txid, rn.action_index
+                 FROM ironwood_received_notes rn
+                 JOIN transactions t ON t.id_tx = rn.transaction_id
+                 WHERE rn.id = ?1
+                   AND rn.account_id = (SELECT id FROM accounts WHERE uuid = ?2)
+                   AND rn.nf IS NOT NULL",
+                params![note_id, account_uuid.expose_uuid()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        let (txid_bytes, action_index) = row.ok_or_else(|| {
+            Error::new(
+                Status::GenericFailure,
+                format!("Failed to find note {}: missing row or nullifier", note_id),
+            )
+        })?;
+
+        if txid_bytes.len() != 32 {
+            return Err(Error::new(
+                Status::GenericFailure,
+                format!("Corrupt creating txid length for note {}", note_id),
+            ));
+        }
+        let mut txid_arr = [0u8; 32];
+        txid_arr.copy_from_slice(&txid_bytes);
+        refs.push((
+            note_id,
+            OutputRef::new(
+                TxId::from_bytes(txid_arr),
+                PoolType::Shielded(ShieldedPool::Ironwood),
+                action_index,
+            ),
+        ));
+    }
+    Ok(refs)
+}
+
+fn ensure_notes_unspent(
+    conn: &rusqlite::Connection,
+    note_ids: &[i64],
+    target_height: u32,
+    exclude_txid: Option<&[u8; 32]>,
+) -> Result<()> {
+    for &note_id in note_ids {
+        let conflict_txid: Option<Vec<u8>> = conn
+            .query_row(
+                "SELECT st.txid
+                 FROM ironwood_received_note_spends sp
+                 JOIN transactions st ON st.id_tx = sp.transaction_id
+                 WHERE sp.ironwood_received_note_id = ?1
+                   AND (?2 IS NULL OR st.txid != ?2)
+                   AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height >= ?3)
+                 LIMIT 1",
+                params![
+                    note_id,
+                    exclude_txid.map(|t| &t[..]),
+                    target_height as i64,
+                ],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        if let Some(c_txid) = conflict_txid {
+            return Err(Error::new(
+                Status::GenericFailure,
+                format!(
+                    "Note {} is already spent or pending spend in transaction {}",
+                    note_id,
+                    hex::encode(c_txid)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub struct BuildTransactionTask {
     pub db: Arc<Mutex<WalletStore>>,
+    pub staged_txs: Arc<Mutex<HashMap<[u8; 32], StagedSentTx>>>,
+    pub account_uuid: AccountUuid,
+    pub ufvk_str: String,
     pub network: DynamicNetwork,
     pub req: JsBuildTransactionRequest,
 }
 
 impl Task for BuildTransactionTask {
-    type Output = (crate::transaction::BuiltTransaction, [u8; 32]);
+    type Output = crate::transaction::BuiltTransaction;
     type JsValue = JsBuiltTransaction;
 
     fn compute(&mut self) -> Result<Self::Output> {
@@ -945,8 +1081,20 @@ impl Task for BuildTransactionTask {
 
         let recipient = crate::spendable::parse_recipient_address(&self.req.recipient_address)
             .ok_or_else(|| Error::new(Status::InvalidArg, format!("Invalid recipient address: {}", self.req.recipient_address)))?;
+        let recipient_zaddr = ZcashAddress::try_from_encoded(&self.req.recipient_address).map_err(|e| {
+            Error::new(
+                Status::InvalidArg,
+                format!("Invalid Zcash recipient address {}: {}", self.req.recipient_address, e),
+            )
+        })?;
+        let ufvk = UnifiedFullViewingKey::decode(&self.network, &self.ufvk_str).map_err(|e| {
+            Error::new(
+                Status::GenericFailure,
+                format!("Failed to decode wallet UFVK: {:?}", e),
+            )
+        })?;
 
-        // 1. Fetch spendable notes and compute Merkle paths under DB lock
+        // 1. Fetch spendable notes, extend same-owner advisory lock, and compute Merkle paths under DB lock
         let fvk = FullViewingKey::from(&sk);
         let (spends, total_spends): (Vec<crate::transaction::SpendInput>, u64) = {
             let mut total_spends: u64 = 0;
@@ -955,22 +1103,32 @@ impl Task for BuildTransactionTask {
                 .lock()
                 .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-            // Refresh heartbeat on ext_pending_spends shim before starting proving
-            let pid = std::process::id();
-            let now = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
+            let tip_height: u32 = db_guard
+                .conn()
+                .query_row("SELECT COALESCE(MAX(height), 0) FROM blocks", [], |r| r.get(0))
                 .unwrap_or(0);
-            let _ = db_guard.wallet_db_mut().transactionally_with_extension(
-                |_, ext| -> std::result::Result<(), TxExtErr> {
-                    ext.execute(
-                        "UPDATE ext_pending_spends SET heartbeat_at = ?1
-                         WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
-                        params![now, &res_id[..], pid as i64],
-                    )?;
-                    Ok(())
-                },
-            );
+            let target_h = tip_height.saturating_add(1);
+            ensure_notes_unspent(db_guard.conn(), &self.req.spendable_note_ids, target_h, None)?;
+
+            if !self.req.spendable_note_ids.is_empty() {
+                let refs: Vec<OutputRef> =
+                    fetch_output_refs_for_notes(db_guard.conn(), self.account_uuid, &self.req.spendable_note_ids)?
+                        .into_iter()
+                        .map(|(_, r)| r)
+                        .collect();
+                let mut wdb = db_guard.wallet_db_mut();
+                wdb.lock_outputs(
+                    &refs,
+                    LockOwner::from(TxId::from_bytes(res_id)),
+                    BlockHeight::from_u32(tip_height.saturating_add(ADVISORY_LOCK_HORIZON_BLOCKS)),
+                )
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Note lock conflict before proving (already reserved): {:?}", e),
+                    )
+                })?;
+            }
 
             struct BuilderNoteRow {
                 diversifier: Vec<u8>,
@@ -1158,11 +1316,108 @@ impl Task for BuildTransactionTask {
         let built_tx = builder.build_and_prove(pk)
             .map_err(|e| Error::new(Status::GenericFailure, format!("Transaction build/prove failed: {}", e)))?;
 
-        Ok((built_tx, res_id))
+        // Stage SentTransaction components so markBroadcast / markBroadcastWithReservation can
+        // persist via upstream WalletWrite::store_transactions_to_be_sent without double proving.
+        let mut ufvks = HashMap::new();
+        ufvks.insert(0u32, ufvk);
+        let dec = match &self.network {
+            DynamicNetwork::Regtest(p) => {
+                decrypt_transaction(p, None, None, &built_tx.transaction, &ufvks)
+            }
+            DynamicNetwork::Test(p) => {
+                decrypt_transaction(p, None, None, &built_tx.transaction, &ufvks)
+            }
+            DynamicNetwork::Main(p) => {
+                decrypt_transaction(p, None, None, &built_tx.transaction, &ufvks)
+            }
+        };
+
+        let mut sent_outputs: Vec<SentTransactionOutput<AccountUuid>> = Vec::new();
+        let mut external_recorded = false;
+        let expected_amount = self.req.amount_zatoshis as u64;
+        for out in dec.ironwood_outputs() {
+            let (note, _pool) = out.note();
+            let val_u64 = note.value().inner();
+            let memo_opt = Some(out.memo().clone());
+            match out.transfer_type() {
+                TransferType::AccountInternal => {
+                    let val_zat = Zatoshis::from_u64(val_u64).map_err(|e| {
+                        Error::new(Status::GenericFailure, format!("Invalid change value: {e:?}"))
+                    })?;
+                    sent_outputs.push(SentTransactionOutput::from_parts(
+                        out.index(),
+                        Recipient::InternalShielded {
+                            receiving_account: self.account_uuid,
+                            external_address: None,
+                            note: Box::new(WalletNote::Orchard {
+                                note: *note,
+                                pool: orchard::ValuePool::Ironwood,
+                            }),
+                        },
+                        val_zat,
+                        memo_opt,
+                    ));
+                }
+                TransferType::Outgoing
+                | TransferType::Incoming
+                | TransferType::WalletInternal => {
+                    if !external_recorded && val_u64 == expected_amount {
+                        let val_zat = Zatoshis::from_u64(val_u64).map_err(|e| {
+                            Error::new(
+                                Status::GenericFailure,
+                                format!("Invalid recipient value: {e:?}"),
+                            )
+                        })?;
+                        sent_outputs.push(SentTransactionOutput::from_parts(
+                            out.index(),
+                            Recipient::External {
+                                recipient_address: recipient_zaddr.clone(),
+                                output_pool: PoolType::Shielded(ShieldedPool::Ironwood),
+                            },
+                            val_zat,
+                            memo_opt,
+                        ));
+                        external_recorded = true;
+                    }
+                }
+            }
+        }
+
+        if !external_recorded {
+            let val_zat = Zatoshis::from_u64(expected_amount).map_err(|e| {
+                Error::new(Status::GenericFailure, format!("Invalid send value: {e:?}"))
+            })?;
+            let ext_memo = memo_bytes.and_then(|m| MemoBytes::from_bytes(&m).ok());
+            sent_outputs.push(SentTransactionOutput::from_parts(
+                0,
+                Recipient::External {
+                    recipient_address: recipient_zaddr,
+                    output_pool: PoolType::Shielded(ShieldedPool::Ironwood),
+                },
+                val_zat,
+                ext_memo,
+            ));
+        }
+
+        let mut txid_key = [0u8; 32];
+        txid_key.copy_from_slice(built_tx.txid.as_ref());
+        let staged = StagedSentTx {
+            tx: built_tx.transaction.clone(),
+            created: time::OffsetDateTime::now_utc(),
+            target_height: TargetHeight::from(u32::from(target_height)),
+            fee: built_tx.fee,
+            outputs: sent_outputs,
+            note_ids: self.req.spendable_note_ids.clone(),
+            reservation_id: res_id,
+        };
+        if let Ok(mut guard) = self.staged_txs.lock() {
+            guard.insert(txid_key, staged);
+        }
+
+        Ok(built_tx)
     }
 
-    fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
-        let (built, _res_id) = output;
+    fn resolve(&mut self, _env: Env, built: Self::Output) -> Result<Self::JsValue> {
         let txid_bytes = built.txid.as_ref();
         let txid_hex = hex::encode(txid_bytes);
 
@@ -1180,6 +1435,8 @@ impl Task for BuildTransactionTask {
 #[napi]
 pub struct WalletHandle {
     db: Arc<Mutex<WalletStore>>,
+    staged_txs: Arc<Mutex<HashMap<[u8; 32], StagedSentTx>>>,
+    reserved_expiries: Arc<Mutex<HashMap<[u8; 32], u32>>>,
     account_id: String,
     account_uuid: AccountUuid,
     fvk: FullViewingKey,
@@ -1268,6 +1525,8 @@ impl WalletHandle {
 
         Ok(Self {
             db: Arc::new(Mutex::new(store)),
+            staged_txs: Arc::new(Mutex::new(HashMap::new())),
+            reserved_expiries: Arc::new(Mutex::new(HashMap::new())),
             account_id: acct,
             account_uuid,
             fvk,
@@ -1402,25 +1661,24 @@ impl WalletHandle {
                         |row| row.get(0),
                     )
                     .unwrap_or(0);
-                spendable_balance_zatoshis = total_balance_zatoshis;
+                spendable_balance_zatoshis = db_guard
+                    .conn()
+                    .query_row(
+                        "SELECT COALESCE(SUM(rn.value), 0)
+                         FROM ironwood_received_notes rn
+                         WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                           AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?2)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM ironwood_received_note_spends sp
+                               JOIN transactions st ON st.id_tx = sp.transaction_id
+                               WHERE sp.ironwood_received_note_id = rn.id
+                                 AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height >= ?2)
+                           )",
+                        params![self.account_uuid.expose_uuid(), target_height],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(0);
             }
-            // Deduct Phase 2 reservation shim holds (ext_pending_spends) not already locked via OutputLockStore
-            let shim_reserved: i64 = db_guard
-                .conn()
-                .query_row(
-                    "SELECT COALESCE(SUM(rn.value), 0)
-                     FROM ironwood_received_notes rn
-                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
-                       AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?2)
-                       AND rn.nf IN (
-                           SELECT nullifier FROM ext_pending_spends
-                           WHERE state IN ('reserved', 'broadcast', 'mined')
-                       )",
-                    params![self.account_uuid.expose_uuid(), target_height],
-                    |row| row.get(0),
-                )
-                .unwrap_or(0);
-            spendable_balance_zatoshis = spendable_balance_zatoshis.saturating_sub(shim_reserved);
         }
 
         Ok(WalletSummary {
@@ -1482,10 +1740,6 @@ impl WalletHandle {
                        AND rn.commitment_tree_position IS NOT NULL
                        AND rn.nf IS NOT NULL
                        AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?4)
-                       AND rn.nf NOT IN (
-                           SELECT nullifier FROM ext_pending_spends
-                           WHERE state IN ('reserved', 'broadcast', 'mined')
-                       )
                        AND NOT EXISTS (
                            SELECT 1 FROM ironwood_received_note_spends sp
                            JOIN transactions st ON st.id_tx = sp.transaction_id
@@ -1681,6 +1935,7 @@ impl WalletHandle {
     }
 
     /// Reserves notes for an in-flight send transaction under BEGIN IMMEDIATE.
+    // Implemented via upstream OutputLockStore::lock_outputs with an advisory chain_tip + 4 horizon.
     #[napi]
     pub fn reserve_notes(
         &self,
@@ -1704,98 +1959,49 @@ impl WalletHandle {
 
         let tip_height: u32 = db_guard
             .conn()
-            .query_row("SELECT height FROM blocks ORDER BY height DESC LIMIT 1", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT COALESCE(MAX(height), 0) FROM blocks",
+                [],
+                |r| r.get(0),
+            )
             .unwrap_or(0);
+        let target_height = tip_height.saturating_add(1);
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
-            .as_secs() as i64;
-        let stale_threshold =
-            now.saturating_sub(crate::pending_spends::DEFAULT_STALE_RESERVATION_TIMEOUT_SECS as i64);
-        let pid = std::process::id() as i64;
+        let note_refs = fetch_output_refs_for_notes(db_guard.conn(), self.account_uuid, &notes)?;
+        ensure_notes_unspent(db_guard.conn(), &notes, target_height, None)?;
+        let output_refs: Vec<OutputRef> = note_refs.iter().map(|(_, r)| *r).collect();
 
-        let mut note_pairs = Vec::with_capacity(notes.len());
-        for note_id in notes {
-            let nf_bytes: Vec<u8> = db_guard
-                .conn()
-                .query_row(
-                    "SELECT nf FROM ironwood_received_notes WHERE id = ?1 AND nf IS NOT NULL",
-                    params![note_id],
-                    |r| r.get(0),
-                )
-                .map_err(|e| {
-                    Error::new(
-                        Status::GenericFailure,
-                        format!("Failed to find note {}: {}", note_id, e),
-                    )
-                })?;
+        {
+            let mut wdb = db_guard.wallet_db_mut();
+            ensure_spending_account(&wdb, self.account_uuid)?;
 
-            if nf_bytes.len() != 32 {
-                return Err(Error::new(
-                    Status::GenericFailure,
-                    "Corrupt nullifier in DB".to_string(),
-                ));
+            if !output_refs.is_empty() {
+                let advisory_expiry =
+                    BlockHeight::from_u32(tip_height.saturating_add(ADVISORY_LOCK_HORIZON_BLOCKS));
+                wdb.lock_outputs(&output_refs, LockOwner::from(TxId::from_bytes(txid_arr)), advisory_expiry)
+                    .map_err(|e| match e {
+                        LockError::LockFailure(out_ref) => Error::new(
+                            Status::GenericFailure,
+                            format!(
+                                "Note is already reserved by an active OutputLockStore lock ({:?})",
+                                out_ref
+                            ),
+                        ),
+                        LockError::Storage(se) => Error::new(
+                            Status::GenericFailure,
+                            format!("OutputLockStore storage error: {se}"),
+                        ),
+                        other => Error::new(
+                            Status::GenericFailure,
+                            format!("OutputLockStore error: {other:?}"),
+                        ),
+                    })?;
             }
-            let mut nf_arr = [0u8; 32];
-            nf_arr.copy_from_slice(&nf_bytes);
-            note_pairs.push((note_id, nf_arr));
         }
 
-        let mut wdb = db_guard.wallet_db_mut();
-        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
-            // Reap expired or stale ('reserved' > 120s heartbeat) shim reservations first.
-            ext.execute(
-                "DELETE FROM ext_pending_spends
-                 WHERE (expiry_height <= ?1)
-                    OR (state = 'reserved' AND heartbeat_at < ?2)",
-                params![tip_height as i64, stale_threshold],
-            )?;
-
-            for (note_id, nullifier) in &note_pairs {
-                let is_spent: bool = ext
-                    .query_row(
-                        "SELECT EXISTS(
-                             SELECT 1 FROM ironwood_received_note_spends sp
-                             JOIN transactions st ON st.id_tx = sp.transaction_id
-                             WHERE sp.ironwood_received_note_id = ?1
-                               AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height > ?2)
-                         )",
-                        params![note_id, tip_height as i64],
-                        |r| r.get(0),
-                    )?;
-                if is_spent {
-                    return Err(TxExtErr::Napi(Error::new(
-                        Status::GenericFailure,
-                        format!("Note {} is already confirmed spent on chain", note_id),
-                    )));
-                }
-
-                if let Err(e) = ext.execute(
-                    "INSERT INTO ext_pending_spends (nullifier, note_id, txid, created_at, expiry_height, state, owner_pid, heartbeat_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, 'reserved', ?6, ?7)",
-                    params![
-                        &nullifier[..],
-                        note_id,
-                        &txid_arr[..],
-                        now,
-                        expiry_height as i64,
-                        pid,
-                        now,
-                    ],
-                ) {
-                    return Err(TxExtErr::Napi(Error::new(
-                        Status::GenericFailure,
-                        format!("Note {} is already reserved in ext_pending_spends: {}", note_id, e),
-                    )));
-                }
-            }
-
-            Ok(())
-        })
-        .map_err(Error::from)?;
+        if let Ok(mut guard) = self.reserved_expiries.lock() {
+            guard.insert(txid_arr, expiry_height);
+        }
 
         Ok(())
     }
@@ -1824,32 +2030,207 @@ impl WalletHandle {
             false
         };
 
+        let staged_opt = self
+            .staged_txs
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(&txid_arr));
+
+        let owner_arr = if has_res {
+            res_arr
+        } else if let Some(ref staged) = staged_opt {
+            staged.reservation_id
+        } else {
+            txid_arr
+        };
+        let owner = LockOwner::from(TxId::from_bytes(owner_arr));
+
         let mut db_guard = self
             .db
             .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let mut wdb = db_guard.wallet_db_mut();
-        let updated = wdb
-            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
-                let rows = if has_res {
-                    ext.execute(
-                        "UPDATE ext_pending_spends SET state = 'broadcast', txid = ?1
-                         WHERE txid = ?2 AND state = 'reserved'",
-                        params![&txid_arr[..], &res_arr[..]],
-                    )?
-                } else {
-                    ext.execute(
-                        "UPDATE ext_pending_spends SET state = 'broadcast'
-                         WHERE txid = ?1 AND state = 'reserved'",
-                        params![&txid_arr[..]],
-                    )?
-                };
-                Ok(rows)
-            })
-            .map_err(Error::from)?;
+        let tip_height: u32 = db_guard
+            .conn()
+            .query_row(
+                "SELECT COALESCE(MAX(height), 0) FROM blocks",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let target_height = tip_height.saturating_add(1);
 
-        Ok(updated as u32)
+        {
+            let wdb = db_guard.wallet_db_mut();
+            ensure_spending_account(&wdb, self.account_uuid)?;
+        }
+
+        if let Some(staged) = staged_opt {
+            ensure_notes_unspent(
+                db_guard.conn(),
+                &staged.note_ids,
+                target_height,
+                Some(&txid_arr),
+            )?;
+            for &note_id in &staged.note_ids {
+                let foreign_lock: Option<Vec<u8>> = db_guard
+                    .conn()
+                    .query_row(
+                        "SELECT lock_owner FROM ironwood_received_notes
+                         WHERE id = ?1
+                           AND lock_expiry_height IS NOT NULL
+                           AND lock_expiry_height >= ?2
+                           AND lock_owner IS NOT NULL
+                           AND lock_owner != ?3",
+                        params![note_id, target_height as i64, owner.as_bytes()],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+                if foreign_lock.is_some() {
+                    return Err(Error::new(
+                        Status::GenericFailure,
+                        format!(
+                            "Conflict: note {} is actively locked by another reservation",
+                            note_id
+                        ),
+                    ));
+                }
+            }
+
+            let count = staged.note_ids.len() as u32;
+            let sent_tx = SentTransaction::new(
+                &staged.tx,
+                staged.created,
+                staged.target_height,
+                self.account_uuid,
+                &staged.outputs,
+                staged.fee,
+                &[],
+            );
+            let mut wdb = db_guard.wallet_db_mut();
+            wdb.store_transactions_to_be_sent(&[sent_tx])
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("store_transactions_to_be_sent failed: {e}"),
+                    )
+                })?;
+
+            if let Ok(mut guard) = self.reserved_expiries.lock() {
+                guard.remove(&owner_arr);
+                guard.remove(&txid_arr);
+            }
+            return Ok(count);
+        }
+
+        // Fallback for callers that invoked reserveNotes -> markBroadcast* without
+        // buildAndProveTransaction (e.g. mocked proving in unit/SDK tests): record
+        // the unmined spend in `transactions` + `ironwood_received_note_spends` and release
+        // the advisory OutputLockStore lock cleanly.
+        let locked_rows: Vec<(i64, Vec<u8>, u32)> = {
+            let mut stmt = db_guard
+                .conn()
+                .prepare(
+                    "SELECT rn.id, t.txid, rn.action_index
+                     FROM ironwood_received_notes rn
+                     JOIN transactions t ON t.id_tx = rn.transaction_id
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND rn.lock_owner = ?2",
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let rows = stmt
+                .query_map(
+                    params![self.account_uuid.expose_uuid(), owner.as_bytes()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?);
+            }
+            out
+        };
+
+        if locked_rows.is_empty() {
+            return Ok(0);
+        }
+
+        let note_ids: Vec<i64> = locked_rows.iter().map(|(id, _, _)| *id).collect();
+        ensure_notes_unspent(
+            db_guard.conn(),
+            &note_ids,
+            target_height,
+            Some(&txid_arr),
+        )?;
+
+        let remembered_expiry = self
+            .reserved_expiries
+            .lock()
+            .ok()
+            .and_then(|mut g| g.remove(&owner_arr))
+            .unwrap_or_else(|| tip_height.saturating_add(120));
+
+        let tx_created = time::OffsetDateTime::now_utc().to_string();
+        {
+            let sql_tx = db_guard
+                .conn_mut()
+                .transaction()
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            sql_tx
+                .execute(
+                    "INSERT INTO transactions (txid, created, expiry_height, target_height, min_observed_height)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(txid) DO UPDATE SET
+                         expiry_height = COALESCE(excluded.expiry_height, transactions.expiry_height),
+                         target_height = COALESCE(excluded.target_height, transactions.target_height)",
+                    params![
+                        &txid_arr[..],
+                        tx_created,
+                        remembered_expiry as i64,
+                        target_height as i64,
+                        target_height as i64,
+                    ],
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            let spend_tx_row_id: i64 = sql_tx
+                .query_row(
+                    "SELECT id_tx FROM transactions WHERE txid = ?1",
+                    params![&txid_arr[..]],
+                    |r| r.get(0),
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            for note_id in &note_ids {
+                sql_tx
+                    .execute(
+                        "INSERT OR IGNORE INTO ironwood_received_note_spends (ironwood_received_note_id, transaction_id)
+                         VALUES (?1, ?2)",
+                        params![note_id, spend_tx_row_id],
+                    )
+                    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            }
+            sql_tx
+                .commit()
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        }
+
+        let mut wdb = db_guard.wallet_db_mut();
+        for (_note_id, creating_txid, action_index) in &locked_rows {
+            if creating_txid.len() == 32 {
+                let mut c_arr = [0u8; 32];
+                c_arr.copy_from_slice(creating_txid);
+                let out_ref = OutputRef::new(
+                    TxId::from_bytes(c_arr),
+                    PoolType::Shielded(ShieldedPool::Ironwood),
+                    *action_index,
+                );
+                let _ = wdb.unlock_output(&out_ref, owner);
+            }
+        }
+
+        Ok(note_ids.len() as u32)
     }
 
     /// Marks an in-flight reservation as broadcast to the network.
@@ -1865,6 +2246,8 @@ impl WalletHandle {
     }
 
     /// Refreshes the heartbeat timestamp of an active in-flight reservation to prevent stale timeout.
+    // Upstream OutputLockStore has no wall-clock heartbeat_at column; active locks owned by
+    // reservation_id are extended idempotently to chain_tip + 4 blocks, returning 0 if expired/absent.
     #[napi]
     pub fn refresh_heartbeat(&self, reservation_id: Buffer) -> Result<u32> {
         if reservation_id.len() != 32 {
@@ -1875,28 +2258,75 @@ impl WalletHandle {
         }
         let mut res_arr = [0u8; 32];
         res_arr.copy_from_slice(&reservation_id);
-
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
-            .as_secs() as i64;
-        let pid = std::process::id() as i64;
+        let owner = LockOwner::from(TxId::from_bytes(res_arr));
 
         let mut db_guard = self
             .db
             .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
+        let tip_height: u32 = db_guard
+            .conn()
+            .query_row(
+                "SELECT COALESCE(MAX(height), 0) FROM blocks",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let target_height = tip_height.saturating_add(1);
+
+        let active_refs: Vec<OutputRef> = {
+            let mut stmt = db_guard
+                .conn()
+                .prepare(
+                    "SELECT t.txid, rn.action_index
+                     FROM ironwood_received_notes rn
+                     JOIN transactions t ON t.id_tx = rn.transaction_id
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND rn.lock_owner = ?2
+                       AND rn.lock_expiry_height IS NOT NULL
+                       AND rn.lock_expiry_height >= ?3",
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let rows = stmt
+                .query_map(
+                    params![
+                        self.account_uuid.expose_uuid(),
+                        owner.as_bytes(),
+                        target_height as i64,
+                    ],
+                    |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, u32>(1)?)),
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let mut refs = Vec::new();
+            for row in rows {
+                let (txid_bytes, idx) =
+                    row.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+                if txid_bytes.len() == 32 {
+                    let mut arr = [0u8; 32];
+                    arr.copy_from_slice(&txid_bytes);
+                    refs.push(OutputRef::new(
+                        TxId::from_bytes(arr),
+                        PoolType::Shielded(ShieldedPool::Ironwood),
+                        idx,
+                    ));
+                }
+            }
+            refs
+        };
+
         let mut wdb = db_guard.wallet_db_mut();
+        ensure_spending_account(&wdb, self.account_uuid)?;
+
+        if active_refs.is_empty() {
+            return Ok(0);
+        }
+
+        let advisory_expiry =
+            BlockHeight::from_u32(tip_height.saturating_add(ADVISORY_LOCK_HORIZON_BLOCKS));
         let updated = wdb
-            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
-                Ok(ext.execute(
-                    "UPDATE ext_pending_spends SET heartbeat_at = ?1
-                     WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
-                    params![now, &res_arr[..], pid],
-                )?)
-            })
-            .map_err(Error::from)?;
+            .lock_outputs(&active_refs, owner, advisory_expiry)
+            .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to extend lock: {e:?}")))?;
 
         Ok(updated as u32)
     }
@@ -1906,6 +2336,9 @@ impl WalletHandle {
     pub fn build_and_prove_transaction(&self, req: JsBuildTransactionRequest) -> AsyncTask<BuildTransactionTask> {
         AsyncTask::new(BuildTransactionTask {
             db: Arc::clone(&self.db),
+            staged_txs: Arc::clone(&self.staged_txs),
+            account_uuid: self.account_uuid,
+            ufvk_str: self.ufvk_str.clone(),
             network: self.network.clone(),
             req,
         })
@@ -1965,31 +2398,85 @@ impl WalletHandle {
                 "txid must be 32 bytes".to_string(),
             ));
         }
-        let mut txid_arr = [0u8; 32];
-        txid_arr.copy_from_slice(&txid);
+        let mut owner_arr = [0u8; 32];
+        owner_arr.copy_from_slice(&txid);
+        let owner = LockOwner::from(TxId::from_bytes(owner_arr));
+
+        if let Ok(mut guard) = self.reserved_expiries.lock() {
+            guard.remove(&owner_arr);
+        }
+        if let Ok(mut guard) = self.staged_txs.lock() {
+            guard.retain(|k, staged| *k != owner_arr && staged.reservation_id != owner_arr);
+        }
 
         let mut db_guard = self
             .db
             .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let mut wdb = db_guard.wallet_db_mut();
-        let deleted = wdb
-            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
-                Ok(ext.execute(
-                    "DELETE FROM ext_pending_spends
-                     WHERE txid = ?1 AND state = 'reserved'",
-                    params![&txid_arr[..]],
-                )?)
-            })
-            .map_err(Error::from)?;
+        let locked_refs: Vec<OutputRef> = {
+            let mut stmt = db_guard
+                .conn()
+                .prepare(
+                    "SELECT t.txid, rn.action_index
+                     FROM ironwood_received_notes rn
+                     JOIN transactions t ON t.id_tx = rn.transaction_id
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND rn.lock_owner = ?2",
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let rows = stmt
+                .query_map(
+                    params![self.account_uuid.expose_uuid(), owner.as_bytes()],
+                    |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, u32>(1)?)),
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let mut refs = Vec::new();
+            for row in rows {
+                let (txid_bytes, idx) =
+                    row.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+                if txid_bytes.len() == 32 {
+                    let mut arr = [0u8; 32];
+                    arr.copy_from_slice(&txid_bytes);
+                    refs.push(OutputRef::new(
+                        TxId::from_bytes(arr),
+                        PoolType::Shielded(ShieldedPool::Ironwood),
+                        idx,
+                    ));
+                }
+            }
+            refs
+        };
 
-        Ok(deleted as u32)
+        let mut unlocked_count = 0u32;
+        if !locked_refs.is_empty() {
+            let mut wdb = db_guard.wallet_db_mut();
+            for out_ref in &locked_refs {
+                let unlocked = wdb.unlock_output(out_ref, owner).map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("unlock_output failed: {e}"),
+                    )
+                })?;
+                if unlocked {
+                    unlocked_count += 1;
+                }
+            }
+        }
+
+        Ok(unlocked_count)
     }
 
     /// Resets wallet state (wipes scanned blocks, notes, tree, and pending spends, clearing chain continuity metadata).
     #[napi]
     pub fn reset(&self) -> Result<()> {
+        if let Ok(mut guard) = self.reserved_expiries.lock() {
+            guard.clear();
+        }
+        if let Ok(mut guard) = self.staged_txs.lock() {
+            guard.clear();
+        }
+
         let mut db_guard = self
             .db
             .lock()
@@ -2000,18 +2487,6 @@ impl WalletHandle {
             ext.execute("DELETE FROM ext_ironwood_note_meta", [])?;
             ext.execute("DELETE FROM ext_wallet_transactions", [])?;
             ext.execute("DELETE FROM ext_tx_fetch_queue", [])?;
-            // Clean up ext_pending_spends if present (added in Phase 2 reservation shim)
-            let has_ext_pending: bool = ext
-                .query_row(
-                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ext_pending_spends'",
-                    [],
-                    |_| Ok(true),
-                )
-                .optional()?
-                .unwrap_or(false);
-            if has_ext_pending {
-                ext.execute("DELETE FROM ext_pending_spends", [])?;
-            }
             ext.execute(
                 "DELETE FROM ext_wallet_metadata WHERE key IN (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
@@ -2694,6 +3169,28 @@ impl WalletHandle {
             tree_size: parsed_size,
             root_hex,
             already_initialized: false,
+        })
+    }
+}
+
+impl WalletHandle {
+    #[doc(hidden)]
+    pub fn build_and_prove_sync(&self, req: JsBuildTransactionRequest) -> Result<JsBuiltTransaction> {
+        let mut task = BuildTransactionTask {
+            db: Arc::clone(&self.db),
+            staged_txs: Arc::clone(&self.staged_txs),
+            account_uuid: self.account_uuid,
+            ufvk_str: self.ufvk_str.clone(),
+            network: self.network.clone(),
+            req,
+        };
+        let built = <BuildTransactionTask as Task>::compute(&mut task)?;
+        Ok(JsBuiltTransaction {
+            txid: hex::encode(built.txid.as_ref()),
+            raw_bytes: Buffer::from(built.raw_bytes),
+            fee: u64::from(built.fee) as i64,
+            num_actions: built.num_actions as u32,
+            expiry_height: u32::from(built.expiry_height),
         })
     }
 }
