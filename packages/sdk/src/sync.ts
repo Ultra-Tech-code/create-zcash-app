@@ -3,6 +3,7 @@ import {
   WalletSummary,
   JsScanResult,
   decodeIronwoodFrontierRoot,
+  getIronwoodActivationHeight,
 } from '@zcash-app/core';
 import { ZcashClient, TreeState } from './client.js';
 import { reverseTxid } from './send.js';
@@ -80,22 +81,32 @@ export async function initWalletTreeFrontier(
   // 1. Call lightwalletd GetTreeState(height B - 1)
   const treeState = await client.getTreeState(initHeight);
   // Read ironwoodTree field (packages/sdk/proto/service.proto:L185)
-  const ironwoodTree = treeState.ironwoodTree;
-  if (!ironwoodTree || ironwoodTree.trim() === '') {
-    throw new Error(`Ironwood commitment tree frontier field is empty or missing in GetTreeState(${initHeight})`);
-  }
+  const ironwoodTree = treeState.ironwoodTree ?? '';
 
-  // 2. Fetch CompactBlock at height B - 1 to read chainMetadata.ironwoodCommitmentTreeSize
+  // 2. Fetch CompactBlock at height B - 1 to read chainMetadata.*CommitmentTreeSize
   const block = await client.getBlock(initHeight);
   const metadata = block.chainMetadata;
   if (!metadata || metadata.ironwoodCommitmentTreeSize === undefined) {
     throw new Error(`CompactBlock at height ${initHeight} missing chainMetadata.ironwoodCommitmentTreeSize`);
   }
   const expectedTreeSize = metadata.ironwoodCommitmentTreeSize;
+  const ironwoodActivation = getIronwoodActivationHeight(client.config.network);
+  if (ironwoodTree.trim() === '' && !(initHeight < ironwoodActivation && expectedTreeSize === 0)) {
+    throw new Error(`Ironwood commitment tree frontier field is empty or missing in GetTreeState(${initHeight})`);
+  }
   const blockHashBuf = block.hash && block.hash.length === 32 ? Buffer.from(block.hash) : undefined;
 
-  // 3. Delegate to Core for parsing, size verification, and ShardTree insertion
-  const res = wallet.initTreeFrontier(initHeight, ironwoodTree, expectedTreeSize, blockHashBuf);
+  // 3. Delegate to Core for parsing, size verification, and ShardTree insertion across all 3 pools
+  const res = wallet.initChainTreeState({
+    height: initHeight,
+    ironwoodFrontierHex: ironwoodTree,
+    expectedIronwoodTreeSize: expectedTreeSize,
+    saplingFrontierHex: treeState.saplingTree,
+    expectedSaplingTreeSize: metadata.saplingCommitmentTreeSize,
+    orchardFrontierHex: treeState.orchardTree,
+    expectedOrchardTreeSize: metadata.orchardCommitmentTreeSize,
+    blockHash: blockHashBuf,
+  });
 
   return {
     height: res.height,
