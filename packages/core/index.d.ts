@@ -14,8 +14,12 @@ export declare class WalletHandle {
   /**
    * Opens or initializes a wallet database file with strict 0700/0600 permissions,
    * WAL mode, busy_timeout=5000ms, and starts background proving key warm-up.
+   *
+   * Rejects pre-0.1.0-alpha.8 databases with `[LEGACY_WALLET_DB]` without modifying them.
+   * When `is_watch_only` is `true`, imports the UFVK as `AccountPurpose::ViewOnly`;
+   * when omitted or `false`, imports as `AccountPurpose::Spending { derivation: None }`.
    */
-  static open(dbPath: string, networkStr: string, ufvkStr: string, accountId?: string | undefined | null, birthday?: number | undefined | null): WalletHandle
+  static open(dbPath: string, networkStr: string, ufvkStr: string, accountId?: string | undefined | null, birthday?: number | undefined | null, isWatchOnly?: boolean | undefined | null): WalletHandle
   /** Returns the Unified Full Viewing Key string for this wallet. */
   get ufvk(): string
   /** Returns the network string for this wallet. */

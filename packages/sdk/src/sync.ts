@@ -150,7 +150,7 @@ export async function syncWallet(
 
   let currentStart = options.startHeight ?? (
     initialSummary.lastScannedHeight === 0
-      ? (options.birthday ?? 2)
+      ? Math.max(1, options.birthday ?? (client.config.network === 'regtest' ? 1 : 2))
       : (bday !== undefined && initialSummary.lastScannedHeight === bday - 1)
         ? bday
         : initialSummary.lastScannedHeight + 1

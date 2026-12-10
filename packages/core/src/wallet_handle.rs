@@ -9,16 +9,29 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::consensus::get_nu6_3_activation_height;
-use crate::pending_spends::PendingSpendsManager;
-use crate::scanner::{CompactBlock, ScanResult, Scanner};
-use crate::spendable::query_spendable_notes;
-use crate::wallet_db::WalletDb;
+use crate::scanner::ScanResult;
+use crate::wallet_store::{ext_metadata_keys, WalletStore};
 use crate::DynamicNetwork;
+use incrementalmerkletree::{Marking, Position, Retention};
+use orchard::keys::{Diversifier, Scope};
+use orchard::note::{ExtractedNoteCommitment, Note, NoteVersion, RandomSeed, Rho};
+use orchard::value::NoteValue;
+use rusqlite::{params, OptionalExtension};
+use shardtree::error::ShardTreeError;
+use shardtree::store::ShardStore as _;
+use std::sync::atomic::{AtomicBool, Ordering};
+use zcash_client_backend::data_api::chain::{scan_cached_blocks, BlockSource, ChainState};
+use zcash_client_backend::data_api::wallet::ConfirmationsPolicy;
+use zcash_client_backend::data_api::{
+    Account as _, AccountBirthday, AccountPurpose, WalletCommitmentTrees, WalletRead, WalletWrite,
+};
+use zcash_client_backend::proto::compact_formats::CompactBlock as BackendCompactBlock;
+use zcash_client_sqlite::wallet::commitment_tree::Error as CommitmentTreeError;
+use zcash_client_sqlite::AccountUuid;
+use zcash_primitives::block::BlockHash;
 use zcash_primitives::transaction::fees::transparent::InputSize;
 use zcash_primitives::transaction::fees::zip317::FeeRule;
 use zcash_primitives::transaction::fees::FeeRule as _;
-
-use rusqlite::OptionalExtension;
 use zcash_protocol::consensus::BlockHeight;
 
 static GLOBAL_PROVING_KEY: OnceLock<ProvingKey> = OnceLock::new();
@@ -100,8 +113,353 @@ pub struct JsTxFetchStatus {
     pub failed_count: u32,
 }
 
+/// Test hook to force an `ExtensionTransaction` failure after `scan_cached_blocks`
+/// writes upstream tables, verifying full transaction rollback in tests.
+#[doc(hidden)]
+pub static INJECT_FAULT_IN_EXT_SCAN: AtomicBool = AtomicBool::new(false);
+
+const EXT_KEY_INIT_FRONTIER_HEIGHT: &str = "init_frontier_height";
+const EXT_KEY_INIT_FRONTIER_TREE_SIZE: &str = "init_frontier_tree_size";
+const EXT_KEY_INIT_FRONTIER_HASH: &str = "init_frontier_hash";
+
+enum TxExtErr {
+    Sqlite(rusqlite::Error),
+    Napi(Error),
+}
+
+impl From<rusqlite::Error> for TxExtErr {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Sqlite(e)
+    }
+}
+
+impl From<Error> for TxExtErr {
+    fn from(e: Error) -> Self {
+        Self::Napi(e)
+    }
+}
+
+impl From<TxExtErr> for Error {
+    fn from(e: TxExtErr) -> Self {
+        match e {
+            TxExtErr::Sqlite(s) => Error::new(Status::GenericFailure, s.to_string()),
+            TxExtErr::Napi(n) => n,
+        }
+    }
+}
+
+struct MemBlockSource {
+    blocks: Vec<BackendCompactBlock>,
+}
+
+impl BlockSource for MemBlockSource {
+    type Error = String;
+
+    fn with_blocks<F, WalletErrT>(
+        &self,
+        from_height: Option<BlockHeight>,
+        limit: Option<usize>,
+        mut with_block: F,
+    ) -> std::result::Result<
+        (),
+        zcash_client_backend::data_api::chain::error::Error<WalletErrT, Self::Error>,
+    >
+    where
+        F: FnMut(
+            BackendCompactBlock,
+        ) -> std::result::Result<
+            (),
+            zcash_client_backend::data_api::chain::error::Error<WalletErrT, Self::Error>,
+        >,
+    {
+        let start = from_height.map(u64::from).unwrap_or(0);
+        let mut count = 0usize;
+        for b in &self.blocks {
+            if b.height < start {
+                continue;
+            }
+            if let Some(lim) = limit {
+                if count >= lim {
+                    break;
+                }
+            }
+            with_block(b.clone())?;
+            count += 1;
+        }
+        Ok(())
+    }
+}
+
+fn decode_compact_blocks(raw_blocks: &[Vec<u8>]) -> Result<Vec<BackendCompactBlock>> {
+    let mut blocks = Vec::with_capacity(raw_blocks.len());
+    for b in raw_blocks {
+        let block = BackendCompactBlock::decode(&b[..]).map_err(|e| {
+            Error::new(
+                Status::GenericFailure,
+                format!("Protobuf decode error: {}", e),
+            )
+        })?;
+        blocks.push(block);
+    }
+    Ok(blocks)
+}
+
+fn resolve_ironwood_checkpoint_at_or_before(
+    conn: &rusqlite::Connection,
+    height: u32,
+) -> Result<Option<BlockHeight>> {
+    conn.query_row(
+        "SELECT MAX(checkpoint_id) FROM ironwood_tree_checkpoints WHERE checkpoint_id <= ?1",
+        params![height as i64],
+        |r| r.get::<_, Option<u32>>(0),
+    )
+    .map(|opt| opt.map(BlockHeight::from_u32))
+    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}
+
+fn get_ext_meta(conn: &rusqlite::Connection, key: &str) -> Result<Option<String>> {
+    conn.query_row(
+        "SELECT value FROM ext_wallet_metadata WHERE key = ?1",
+        params![key],
+        |r| r.get(0),
+    )
+    .optional()
+    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+}
+
+fn parse_scope(scope_code: Option<i64>) -> Result<Scope> {
+    match scope_code {
+        Some(0) | None => Ok(Scope::External),
+        Some(1) => Ok(Scope::Internal),
+        Some(other) => Err(Error::new(
+            Status::GenericFailure,
+            format!("Unsupported key scope code in ironwood_received_notes: {other}"),
+        )),
+    }
+}
+
+fn derive_ironwood_note_parts(
+    fvk: &FullViewingKey,
+    div_bytes: &[u8],
+    value_i64: i64,
+    rho_bytes: &[u8],
+    rseed_bytes: &[u8],
+    scope_code: Option<i64>,
+    note_version_i64: i64,
+) -> Result<(orchard::Address, Note, [u8; 32])> {
+    if div_bytes.len() != 11 || rho_bytes.len() != 32 || rseed_bytes.len() != 32 || value_i64 < 0
+    {
+        return Err(Error::new(
+            Status::GenericFailure,
+            "Corrupt note bytes in ironwood_received_notes".to_string(),
+        ));
+    }
+    let mut div_arr = [0u8; 11];
+    div_arr.copy_from_slice(div_bytes);
+    let diversifier = Diversifier::from_bytes(div_arr);
+    let scope = parse_scope(scope_code)?;
+    let recipient = fvk.address(diversifier, scope);
+
+    let mut rho_arr = [0u8; 32];
+    rho_arr.copy_from_slice(rho_bytes);
+    let rho = Rho::from_bytes(&rho_arr).into_option().ok_or_else(|| {
+        Error::new(
+            Status::GenericFailure,
+            "Invalid rho in ironwood_received_notes".to_string(),
+        )
+    })?;
+
+    let mut rseed_arr = [0u8; 32];
+    rseed_arr.copy_from_slice(rseed_bytes);
+    let rseed = RandomSeed::from_bytes(rseed_arr, &rho)
+        .into_option()
+        .ok_or_else(|| {
+            Error::new(
+                Status::GenericFailure,
+                "Invalid rseed in ironwood_received_notes".to_string(),
+            )
+        })?;
+
+    let note_version = match note_version_i64 {
+        3 => NoteVersion::V3,
+        2 => NoteVersion::V2,
+        other => {
+            return Err(Error::new(
+                Status::GenericFailure,
+                format!("Unsupported Ironwood note_version: {other}"),
+            ))
+        }
+    };
+
+    let note = Note::from_parts(
+        recipient,
+        NoteValue::from_raw(value_i64 as u64),
+        rho,
+        rseed,
+        note_version,
+    )
+    .into_option()
+    .ok_or_else(|| {
+        Error::new(
+            Status::GenericFailure,
+            "Failed to reconstruct Ironwood note from DB row".to_string(),
+        )
+    })?;
+
+    let cmx = ExtractedNoteCommitment::from(note.commitment()).to_bytes();
+    Ok((recipient, note, cmx))
+}
+
+fn validate_batch_continuity(
+    conn: &rusqlite::Connection,
+    blocks: &[BackendCompactBlock],
+) -> Result<Option<ScanResult>> {
+    let first_block = &blocks[0];
+    if first_block.height == 0 {
+        return Err(Error::new(
+            Status::InvalidArg,
+            "Cannot scan genesis block height 0".to_string(),
+        ));
+    }
+
+    if let (Some(expected_h_str), Some(expected_hash_hex)) = (
+        get_ext_meta(conn, ext_metadata_keys::FIRST_SCANNED_HEIGHT)?,
+        get_ext_meta(conn, ext_metadata_keys::FIRST_SCANNED_HASH)?,
+    ) {
+        if let Ok(expected_h) = expected_h_str.parse::<u64>() {
+            if first_block.height == expected_h {
+                let actual_hex = hex::encode(&first_block.hash);
+                if actual_hex != expected_hash_hex {
+                    return Err(Error::new(
+                        Status::GenericFailure,
+                        format!(
+                            "Chain identity reset at height {}: expected {}, got {}",
+                            expected_h, expected_hash_hex, actual_hex
+                        ),
+                    ));
+                }
+            }
+        }
+    }
+
+    let tip: Option<(u32, Vec<u8>)> = conn
+        .query_row(
+            "SELECT height, hash FROM blocks ORDER BY height DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+    if let Some((last_h, last_hash)) = tip {
+        if first_block.prev_hash != last_hash {
+            return Ok(Some(ScanResult::NeedAncestorHashes {
+                from_height: last_h,
+                count: 10,
+            }));
+        }
+        if first_block.height != (last_h as u64) + 1 {
+            return Err(Error::new(
+                Status::GenericFailure,
+                format!(
+                    "Tree size / height continuity gap: expected height {}, got {}",
+                    last_h + 1,
+                    first_block.height
+                ),
+            ));
+        }
+    } else if let Some(init_h_str) = get_ext_meta(conn, EXT_KEY_INIT_FRONTIER_HEIGHT)? {
+        if let Ok(init_h) = init_h_str.parse::<u32>() {
+            if let Some(init_hash_hex) = get_ext_meta(conn, EXT_KEY_INIT_FRONTIER_HASH)? {
+                if let Ok(init_hash) = hex::decode(&init_hash_hex) {
+                    if !init_hash.is_empty() && first_block.prev_hash != init_hash {
+                        return Ok(Some(ScanResult::NeedAncestorHashes {
+                            from_height: init_h,
+                            count: 10,
+                        }));
+                    }
+                }
+            }
+            if first_block.height != (init_h as u64) + 1 {
+                return Err(Error::new(
+                    Status::GenericFailure,
+                    format!(
+                        "Tree size / height continuity gap after init frontier: expected height {}, got {}",
+                        init_h + 1,
+                        first_block.height
+                    ),
+                ));
+            }
+        }
+    }
+
+    for pair in blocks.windows(2) {
+        let prev = &pair[0];
+        let curr = &pair[1];
+        if curr.height != prev.height + 1 {
+            return Err(Error::new(
+                Status::GenericFailure,
+                format!(
+                    "Tree size / height continuity gap inside batch: expected height {}, got {}",
+                    prev.height + 1,
+                    curr.height
+                ),
+            ));
+        }
+        if curr.prev_hash != prev.hash {
+            return Ok(Some(ScanResult::NeedAncestorHashes {
+                from_height: prev.height as u32,
+                count: 10,
+            }));
+        }
+    }
+
+    Ok(None)
+}
+
+fn build_from_chain_state(
+    wdb: &mut zcash_client_sqlite::WalletDb<
+        &mut rusqlite::Connection,
+        DynamicNetwork,
+        zcash_client_backend::util::SystemClock,
+        rand::rand_core::UnwrapErr<rand::rngs::SysRng>,
+    >,
+    first_block: &BackendCompactBlock,
+) -> Result<ChainState> {
+    let prior_h = BlockHeight::from_u32((first_block.height as u32).saturating_sub(1));
+    let prior_hash = if first_block.prev_hash.len() == 32 {
+        BlockHash::from_slice(&first_block.prev_hash)
+    } else {
+        BlockHash([0u8; 32])
+    };
+
+    let sapling_frontier = wdb
+        .with_sapling_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| tree.frontier())
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Sapling frontier error: {e:?}")))?;
+    let orchard_frontier = wdb
+        .with_orchard_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| tree.frontier())
+        .map_err(|e| Error::new(Status::GenericFailure, format!("Orchard frontier error: {e:?}")))?;
+    let ironwood_frontier = wdb
+        .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| tree.frontier())
+        .map_err(|e| {
+            Error::new(
+                Status::GenericFailure,
+                format!("Ironwood frontier error: {e:?}"),
+            )
+        })?
+        .unwrap_or_else(incrementalmerkletree::frontier::Frontier::empty);
+
+    Ok(ChainState::new(
+        prior_h,
+        prior_hash,
+        sapling_frontier,
+        orchard_frontier,
+        ironwood_frontier,
+    ))
+}
+
 pub struct ScanTask {
-    pub db: Arc<Mutex<WalletDb>>,
+    pub db: Arc<Mutex<WalletStore>>,
     pub account_id: String,
     pub fvk: FullViewingKey,
     pub network: DynamicNetwork,
@@ -113,18 +471,163 @@ impl Task for ScanTask {
     type JsValue = JsScanResult;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let mut blocks = Vec::with_capacity(self.raw_blocks.len());
-        for b in &self.raw_blocks {
-            let block = CompactBlock::decode(&b[..])
-                .map_err(|e| Error::new(Status::GenericFailure, format!("Protobuf decode error: {}", e)))?;
-            blocks.push(block);
-        }
+        let blocks = decode_compact_blocks(&self.raw_blocks)?;
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        Scanner::scan_block_batch(db_guard.conn_mut(), &self.account_id, &self.fvk, &self.network, &blocks)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        if blocks.is_empty() {
+            let last_h: Option<u32> = db_guard
+                .conn()
+                .query_row(
+                    "SELECT height FROM blocks ORDER BY height DESC LIMIT 1",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            let fallback_h = if last_h.is_none() {
+                get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+                    .and_then(|s| s.parse::<u32>().ok())
+            } else {
+                None
+            };
+            return Ok(ScanResult::Synced {
+                last_scanned_height: last_h.or(fallback_h).unwrap_or(0),
+                notes_detected: 0,
+            });
+        }
+
+        if let Some(reorg_or_halt) = validate_batch_continuity(db_guard.conn(), &blocks)? {
+            return Ok(reorg_or_halt);
+        }
+
+        let start_h = blocks[0].height as u32;
+        let end_h = blocks[blocks.len() - 1].height as u32;
+        let first_block_hash_hex = hex::encode(&blocks[0].hash);
+        let first_block = blocks[0].clone();
+        let network = self.network.clone();
+        let fvk = self.fvk.clone();
+        let bs = MemBlockSource { blocks };
+        let num_blocks = bs.blocks.len();
+
+        let mut wdb = db_guard.wallet_db_mut();
+        let from_state = build_from_chain_state(&mut wdb, &first_block)?;
+        let from_height = BlockHeight::from_u32(start_h);
+        let tip_height = BlockHeight::from_u32(end_h);
+
+        let notes_detected = wdb
+            .transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<usize, TxExtErr> {
+                tx_wdb.update_chain_tip(tip_height).map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("update_chain_tip failed: {e}"),
+                    )
+                })?;
+
+                scan_cached_blocks(
+                    &network,
+                    &bs,
+                    tx_wdb,
+                    from_height,
+                    &from_state,
+                    num_blocks,
+                )
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("scan_cached_blocks failed: {e}"),
+                    )
+                })?;
+
+                if INJECT_FAULT_IN_EXT_SCAN.swap(false, Ordering::SeqCst) {
+                    return Err(TxExtErr::Napi(Error::new(
+                        Status::GenericFailure,
+                        "Injected ExtensionTransaction failure".to_string(),
+                    )));
+                }
+
+                // Populate ext_wallet_metadata first_scanned identity if unset.
+                ext.execute(
+                    "INSERT OR IGNORE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                    params![ext_metadata_keys::FIRST_SCANNED_HEIGHT, start_h.to_string()],
+                )?;
+                ext.execute(
+                    "INSERT OR IGNORE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                    params![ext_metadata_keys::FIRST_SCANNED_HASH, first_block_hash_hex],
+                )?;
+
+                // Populate ext_ironwood_note_meta for notes mined in this scanned range.
+                let mut count = 0usize;
+                let mut last_id = 0i64;
+                loop {
+                    let row_opt = ext
+                        .query_row(
+                            "SELECT rn.id, rn.diversifier, rn.value, rn.rho, rn.rseed, rn.recipient_key_scope, rn.note_version
+                             FROM ironwood_received_notes rn
+                             JOIN transactions t ON t.id_tx = rn.transaction_id
+                             WHERE t.mined_height >= ?1 AND t.mined_height <= ?2 AND rn.id > ?3
+                             ORDER BY rn.id ASC
+                             LIMIT 1",
+                            params![start_h as i64, end_h as i64, last_id],
+                            |r| {
+                                Ok((
+                                    r.get::<_, i64>(0)?,
+                                    r.get::<_, Vec<u8>>(1)?,
+                                    r.get::<_, i64>(2)?,
+                                    r.get::<_, Vec<u8>>(3)?,
+                                    r.get::<_, Vec<u8>>(4)?,
+                                    r.get::<_, Option<i64>>(5)?,
+                                    r.get::<_, i64>(6)?,
+                                ))
+                            },
+                        )
+                        .optional()?;
+
+                    let Some((
+                        note_id,
+                        div_bytes,
+                        value_i64,
+                        rho_bytes,
+                        rseed_bytes,
+                        scope_opt,
+                        note_ver,
+                    )) = row_opt
+                    else {
+                        break;
+                    };
+
+                    last_id = note_id;
+                    count += 1;
+
+                    let (recipient, _note, cmx) = derive_ironwood_note_parts(
+                        &fvk,
+                        &div_bytes,
+                        value_i64,
+                        &rho_bytes,
+                        &rseed_bytes,
+                        scope_opt,
+                        note_ver,
+                    )?;
+                    let recipient_bytes = recipient.to_raw_address_bytes();
+
+                    ext.execute(
+                        "INSERT OR REPLACE INTO ext_ironwood_note_meta (note_id, cmx, recipient)
+                         VALUES (?1, ?2, ?3)",
+                        params![note_id, &cmx[..], &recipient_bytes[..]],
+                    )?;
+                }
+
+                Ok(count)
+            })
+            .map_err(Error::from)?;
+
+        Ok(ScanResult::Synced {
+            last_scanned_height: end_h,
+            notes_detected,
+        })
     }
 
     fn resolve(&mut self, _env: Env, output: Self::Output) -> Result<Self::JsValue> {
@@ -171,7 +674,7 @@ pub struct JsBuiltTransaction {
 }
 
 pub struct BuildTransactionTask {
-    pub db: Arc<Mutex<WalletDb>>,
+    pub db: Arc<Mutex<WalletStore>>,
     pub network: DynamicNetwork,
     pub req: JsBuildTransactionRequest,
 }
@@ -217,32 +720,135 @@ impl Task for BuildTransactionTask {
             .ok_or_else(|| Error::new(Status::InvalidArg, format!("Invalid recipient address: {}", self.req.recipient_address)))?;
 
         // 1. Fetch spendable notes and compute Merkle paths under DB lock
-        let mut spends: Vec<crate::transaction::SpendInput> = Vec::new();
-        let mut total_spends: u64 = 0;
-        {
-            let db_guard = self.db.lock()
+        let fvk = FullViewingKey::from(&sk);
+        let (spends, total_spends): (Vec<crate::transaction::SpendInput>, u64) = {
+            let mut total_spends: u64 = 0;
+            let mut db_guard = self
+                .db
+                .lock()
                 .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-            // Refresh heartbeat before starting
+            // Refresh heartbeat on ext_pending_spends shim before starting proving
             let pid = std::process::id();
-            let _ = crate::pending_spends::PendingSpendsManager::refresh_heartbeat(db_guard.conn(), &res_id, pid);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let _ = db_guard.wallet_db_mut().transactionally_with_extension(
+                |_, ext| -> std::result::Result<(), TxExtErr> {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET heartbeat_at = ?1
+                         WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
+                        params![now, &res_id[..], pid as i64],
+                    )?;
+                    Ok(())
+                },
+            );
 
-            let all_spendable = crate::spendable::query_notes_for_builder(db_guard.conn(), self.req.anchor_height, &self.req.spendable_note_ids)
-                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-
-            for note_id in &self.req.spendable_note_ids {
-                let note = all_spendable.iter().find(|n| n.id == *note_id)
-                    .ok_or_else(|| Error::new(Status::GenericFailure, format!("Note {} not spendable at anchor height {}", note_id, self.req.anchor_height)))?;
-                total_spends += note.value_zatoshis;
-                spends.push(crate::transaction::SpendInput::new(note.note, note.merkle_path.clone()));
+            struct BuilderNoteRow {
+                diversifier: Vec<u8>,
+                value: i64,
+                rho: Vec<u8>,
+                rseed: Vec<u8>,
+                tree_pos: i64,
+                scope_code: Option<i64>,
+                note_version: i64,
             }
-        }
+
+            let mut loaded_rows = Vec::with_capacity(self.req.spendable_note_ids.len());
+            for note_id in &self.req.spendable_note_ids {
+                let row_opt: Option<BuilderNoteRow> = db_guard
+                    .conn()
+                    .query_row(
+                        "SELECT rn.diversifier, rn.value, rn.rho, rn.rseed,
+                                rn.commitment_tree_position, rn.recipient_key_scope, rn.note_version
+                         FROM ironwood_received_notes rn
+                         JOIN transactions t ON t.id_tx = rn.transaction_id
+                         WHERE rn.id = ?1
+                           AND t.mined_height IS NOT NULL
+                           AND t.mined_height <= ?2
+                           AND rn.commitment_tree_position IS NOT NULL
+                           AND NOT EXISTS (
+                               SELECT 1 FROM ironwood_received_note_spends sp
+                               JOIN transactions st ON st.id_tx = sp.transaction_id
+                               WHERE sp.ironwood_received_note_id = rn.id
+                                 AND st.mined_height IS NOT NULL
+                           )",
+                        params![note_id, self.req.anchor_height as i64],
+                        |r| {
+                            Ok(BuilderNoteRow {
+                                diversifier: r.get(0)?,
+                                value: r.get(1)?,
+                                rho: r.get(2)?,
+                                rseed: r.get(3)?,
+                                tree_pos: r.get(4)?,
+                                scope_code: r.get(5)?,
+                                note_version: r.get(6)?,
+                            })
+                        },
+                    )
+                    .optional()
+                    .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+                let row = row_opt.ok_or_else(|| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!(
+                            "Note {} not spendable at anchor height {}",
+                            note_id, self.req.anchor_height
+                        ),
+                    )
+                })?;
+                loaded_rows.push(row);
+            }
+
+            let anchor_checkpoint =
+                resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), self.req.anchor_height)?
+                    .unwrap_or_else(|| BlockHeight::from_u32(self.req.anchor_height));
+            let mut wdb = db_guard.wallet_db_mut();
+            let spends = wdb
+                .with_ironwood_tree_mut::<_, Vec<crate::transaction::SpendInput>, ShardTreeError<CommitmentTreeError>>(|tree| {
+                    let mut out = Vec::with_capacity(loaded_rows.len());
+                    for row in &loaded_rows {
+                        if row.tree_pos < 0 {
+                            continue;
+                        }
+                        let pos = Position::from(row.tree_pos as u64);
+                        if let Some(merkle_path) = tree.witness_at_checkpoint_id(pos, &anchor_checkpoint)? {
+                            if let Ok((_recipient, note, _cmx)) = derive_ironwood_note_parts(
+                                &fvk,
+                                &row.diversifier,
+                                row.value,
+                                &row.rho,
+                                &row.rseed,
+                                row.scope_code,
+                                row.note_version,
+                            ) {
+                                total_spends += row.value as u64;
+                                out.push(crate::transaction::SpendInput::new(note, merkle_path.into()));
+                            }
+                        }
+                    }
+                    Ok(out)
+                })
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Tree witness query error: {e:?}")))?
+                .unwrap_or_default();
+
+            if spends.len() != self.req.spendable_note_ids.len() {
+                return Err(Error::new(
+                    Status::GenericFailure,
+                    format!(
+                        "One or more selected notes could not be witnessed at anchor height {}",
+                        self.req.anchor_height
+                    ),
+                ));
+            }
+            (spends, total_spends)
+        };
 
         if (total_spends as i64) < self.req.amount_zatoshis {
             return Err(Error::new(Status::GenericFailure, format!("Insufficient funds: spends total {} zatoshis < send amount {}", total_spends, self.req.amount_zatoshis)));
         }
-
-        let fvk = FullViewingKey::from(&sk);
 
         // 2. Compute fee using standard ZIP 317 fee rule
         let num_spends = spends.len();
@@ -346,8 +952,9 @@ impl Task for BuildTransactionTask {
 /// A handle to an open Zcash wallet database with thread-safe access and async background scanning.
 #[napi]
 pub struct WalletHandle {
-    db: Arc<Mutex<WalletDb>>,
+    db: Arc<Mutex<WalletStore>>,
     account_id: String,
+    account_uuid: AccountUuid,
     fvk: FullViewingKey,
     network: DynamicNetwork,
     ufvk_str: String,
@@ -358,6 +965,10 @@ pub struct WalletHandle {
 impl WalletHandle {
     /// Opens or initializes a wallet database file with strict 0700/0600 permissions,
     /// WAL mode, busy_timeout=5000ms, and starts background proving key warm-up.
+    ///
+    /// Rejects pre-0.1.0-alpha.8 databases with `[LEGACY_WALLET_DB]` without modifying them.
+    /// When `is_watch_only` is `true`, imports the UFVK as `AccountPurpose::ViewOnly`;
+    /// when omitted or `false`, imports as `AccountPurpose::Spending { derivation: None }`.
     #[napi(factory)]
     pub fn open(
         db_path: String,
@@ -365,6 +976,7 @@ impl WalletHandle {
         ufvk_str: String,
         account_id: Option<String>,
         birthday: Option<u32>,
+        is_watch_only: Option<bool>,
     ) -> Result<Self> {
         let network = match network_str.to_lowercase().as_str() {
             "main" | "mainnet" => DynamicNetwork::Main(zcash_protocol::consensus::Network::MainNetwork),
@@ -383,9 +995,13 @@ impl WalletHandle {
         let ufvk_fingerprint = hex::encode(fvk.to_bytes());
         let activation_h = get_nu6_3_activation_height(&network_str)
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        let birthday_h = birthday.unwrap_or(activation_h);
+        let birthday_h = birthday.unwrap_or(if matches!(network, DynamicNetwork::Regtest(_)) {
+            1
+        } else {
+            activation_h
+        });
 
-        let db = WalletDb::open_or_create(
+        let mut store = WalletStore::open_or_create(
             Path::new(&db_path),
             &network_str,
             &ufvk_fingerprint,
@@ -393,19 +1009,50 @@ impl WalletHandle {
         )
         .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
+        let acct = account_id.unwrap_or_else(|| "account0".to_string());
+
+        let account_uuid = {
+            let mut wdb = store.wallet_db_mut();
+            let existing_ids = wdb
+                .get_account_ids()
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to read accounts: {e}")))?;
+            if let Some(&uuid) = existing_ids.first() {
+                uuid
+            } else {
+                let prior_height = BlockHeight::from_u32(birthday_h.saturating_sub(1));
+                let account_birthday = AccountBirthday::from_parts(
+                    ChainState::empty(prior_height, BlockHash([0u8; 32])),
+                    None,
+                );
+                let purpose = if is_watch_only.unwrap_or(false) {
+                    AccountPurpose::ViewOnly
+                } else {
+                    AccountPurpose::Spending { derivation: None }
+                };
+                let account = wdb
+                    .import_account_ufvk(&acct, &ufvk, &account_birthday, purpose, None)
+                    .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to import UFVK: {e}")))?;
+                account.id()
+            }
+        };
+
         // Warm up proving key in background thread
         warm_up_proving_key();
 
-        let acct = account_id.unwrap_or_else(|| "account0".to_string());
-
         Ok(Self {
-            db: Arc::new(Mutex::new(db)),
+            db: Arc::new(Mutex::new(store)),
             account_id: acct,
+            account_uuid,
             fvk,
             network,
             ufvk_str,
             network_str,
         })
+    }
+
+    /// Returns the upstream `AccountUuid` associated with this wallet handle.
+    pub fn account_uuid(&self) -> AccountUuid {
+        self.account_uuid
     }
 
     /// Returns the Unified Full Viewing Key string for this wallet.
@@ -448,46 +1095,106 @@ impl WalletHandle {
     /// Returns a comprehensive balance and sync status summary.
     #[napi]
     pub fn get_wallet_summary(&self) -> Result<WalletSummary> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let conn = db_guard.conn();
 
-        let (last_scanned_height, tree_size): (u32, u32) = conn
+        let block_tip: Option<(u32, u32)> = db_guard
+            .conn()
             .query_row(
-                "SELECT height, tree_size FROM scanned_blocks ORDER BY height DESC LIMIT 1",
+                "SELECT height, COALESCE(ironwood_commitment_tree_size, 0) FROM blocks ORDER BY height DESC LIMIT 1",
                 [],
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
-            .unwrap_or((0, 0));
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
-        let unspent_notes_count: u32 = conn
-            .query_row(
-                "SELECT COUNT(*) FROM received_notes WHERE spent_in_txid IS NULL",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
+        let (last_scanned_height, tree_size) = match block_tip {
+            Some(pair) => pair,
+            None => {
+                let init_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .unwrap_or(0);
+                let init_sz = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_TREE_SIZE)?
+                    .and_then(|s| s.parse::<u32>().ok())
+                    .unwrap_or(0);
+                (init_h, init_sz)
+            }
+        };
 
-        let total_balance_zatoshis: i64 = conn
+        let target_height = last_scanned_height.saturating_add(1) as i64;
+        let unspent_notes_count: u32 = db_guard
+            .conn()
             .query_row(
-                "SELECT COALESCE(SUM(value_zatoshis), 0) FROM received_notes WHERE spent_in_txid IS NULL",
-                [],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
-
-        let spendable_balance_zatoshis: i64 = conn
-            .query_row(
-                "SELECT COALESCE(SUM(value_zatoshis), 0) FROM received_notes 
-                 WHERE spent_in_txid IS NULL 
-                   AND nullifier NOT IN (
-                       SELECT nullifier FROM pending_spends 
-                       WHERE state IN ('reserved', 'broadcast', 'mined')
+                "SELECT COUNT(*)
+                 FROM ironwood_received_notes rn
+                 JOIN transactions t ON t.id_tx = rn.transaction_id
+                 WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM ironwood_received_note_spends sp
+                       JOIN transactions st ON st.id_tx = sp.transaction_id
+                       WHERE sp.ironwood_received_note_id = rn.id
+                         AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height >= ?2)
                    )",
-                [],
+                params![self.account_uuid.expose_uuid(), target_height],
                 |row| row.get(0),
             )
             .unwrap_or(0);
+
+        let mut total_balance_zatoshis: i64 = 0;
+        let mut spendable_balance_zatoshis: i64 = 0;
+
+        if block_tip.is_some() {
+            let wdb = db_guard.wallet_db_mut();
+            if let Some(summary) = wdb
+                .get_wallet_summary(ConfirmationsPolicy::MIN)
+                .map_err(|e| Error::new(Status::GenericFailure, format!("get_wallet_summary failed: {e}")))?
+            {
+                if let Some(acct_bal) = summary.account_balances().get(&self.account_uuid) {
+                    let iw = acct_bal.ironwood_balance();
+                    total_balance_zatoshis =
+                        (u64::from(iw.total()) + u64::from(iw.uneconomic_value())) as i64;
+                    spendable_balance_zatoshis = u64::from(iw.spendable_value()) as i64;
+                }
+            } else {
+                // Fallback if scan_queue lacks tip metadata but blocks/notes exist
+                total_balance_zatoshis = db_guard
+                    .conn()
+                    .query_row(
+                        "SELECT COALESCE(SUM(rn.value), 0)
+                         FROM ironwood_received_notes rn
+                         WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM ironwood_received_note_spends sp
+                               JOIN transactions st ON st.id_tx = sp.transaction_id
+                               WHERE sp.ironwood_received_note_id = rn.id
+                                 AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height >= ?2)
+                           )",
+                        params![self.account_uuid.expose_uuid(), target_height],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(0);
+                spendable_balance_zatoshis = total_balance_zatoshis;
+            }
+            // Deduct Phase 2 reservation shim holds (ext_pending_spends) not already locked via OutputLockStore
+            let shim_reserved: i64 = db_guard
+                .conn()
+                .query_row(
+                    "SELECT COALESCE(SUM(rn.value), 0)
+                     FROM ironwood_received_notes rn
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?2)
+                       AND rn.nf IN (
+                           SELECT nullifier FROM ext_pending_spends
+                           WHERE state IN ('reserved', 'broadcast', 'mined')
+                       )",
+                    params![self.account_uuid.expose_uuid(), target_height],
+                    |row| row.get(0),
+                )
+                .unwrap_or(0);
+            spendable_balance_zatoshis = spendable_balance_zatoshis.saturating_sub(shim_reserved);
+        }
 
         Ok(WalletSummary {
             last_scanned_height,
@@ -505,23 +1212,141 @@ impl WalletHandle {
         anchor_height: u32,
         min_confs: u32,
     ) -> Result<Vec<JsSpendableNote>> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let notes = query_spendable_notes(db_guard.conn(), anchor_height, min_confs)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let tip_h: u32 = db_guard
+            .conn()
+            .query_row(
+                "SELECT COALESCE(MAX(height), 0) FROM blocks",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(anchor_height);
+        let target_height = tip_h.max(anchor_height).saturating_add(1);
 
-        let result = notes
-            .into_iter()
-            .map(|n| JsSpendableNote {
-                id: n.id,
-                recipient: hex::encode(n.note.recipient().to_raw_address_bytes()),
-                value_zatoshis: n.value_zatoshis as i64,
-                nullifier: hex::encode(n.nullifier),
-                height: n.height,
-                tree_position: n.tree_position as i64,
-            })
-            .collect();
+        struct CandidateNoteRow {
+            id: i64,
+            diversifier: Vec<u8>,
+            value: i64,
+            nf: Vec<u8>,
+            rho: Vec<u8>,
+            rseed: Vec<u8>,
+            tree_pos: i64,
+            height: u32,
+            scope_code: Option<i64>,
+            note_version: i64,
+        }
+
+        let candidates: Vec<CandidateNoteRow> = {
+            let mut stmt = db_guard
+                .conn()
+                .prepare_cached(
+                    "SELECT rn.id, rn.diversifier, rn.value, rn.nf, rn.rho, rn.rseed,
+                            rn.commitment_tree_position, t.mined_height, rn.recipient_key_scope, rn.note_version
+                     FROM ironwood_received_notes rn
+                     JOIN transactions t ON t.id_tx = rn.transaction_id
+                     WHERE rn.account_id = (SELECT id FROM accounts WHERE uuid = ?1)
+                       AND t.mined_height IS NOT NULL
+                       AND t.mined_height <= ?2
+                       AND (?2 + 1 - t.mined_height) >= ?3
+                       AND rn.commitment_tree_position IS NOT NULL
+                       AND rn.nf IS NOT NULL
+                       AND (rn.lock_expiry_height IS NULL OR rn.lock_expiry_height < ?4)
+                       AND rn.nf NOT IN (
+                           SELECT nullifier FROM ext_pending_spends
+                           WHERE state IN ('reserved', 'broadcast', 'mined')
+                       )
+                       AND NOT EXISTS (
+                           SELECT 1 FROM ironwood_received_note_spends sp
+                           JOIN transactions st ON st.id_tx = sp.transaction_id
+                           WHERE sp.ironwood_received_note_id = rn.id
+                             AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height >= ?4)
+                       )
+                     ORDER BY t.mined_height ASC, rn.commitment_tree_position ASC",
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            let rows = stmt
+                .query_map(
+                    params![
+                        self.account_uuid.expose_uuid(),
+                        anchor_height as i64,
+                        min_confs as i64,
+                        target_height as i64,
+                    ],
+                    |r| {
+                        Ok(CandidateNoteRow {
+                            id: r.get(0)?,
+                            diversifier: r.get(1)?,
+                            value: r.get(2)?,
+                            nf: r.get(3)?,
+                            rho: r.get(4)?,
+                            rseed: r.get(5)?,
+                            tree_pos: r.get(6)?,
+                            height: r.get(7)?,
+                            scope_code: r.get(8)?,
+                            note_version: r.get(9)?,
+                        })
+                    },
+                )
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row.map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?);
+            }
+            out
+        };
+
+        if candidates.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let anchor_checkpoint =
+            resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), anchor_height)?
+                .unwrap_or_else(|| BlockHeight::from_u32(anchor_height));
+        let fvk = &self.fvk;
+        let mut wdb = db_guard.wallet_db_mut();
+
+        let result = wdb
+            .with_ironwood_tree_mut::<_, Vec<JsSpendableNote>, ShardTreeError<CommitmentTreeError>>(
+                |tree| {
+                    let mut out = Vec::new();
+                    for cand in &candidates {
+                        if cand.tree_pos < 0 || cand.nf.len() != 32 {
+                            continue;
+                        }
+                        let pos = Position::from(cand.tree_pos as u64);
+                        let witness_opt = tree.witness_at_checkpoint_id(pos, &anchor_checkpoint)?;
+                        if witness_opt.is_some() {
+                            if let Ok((recipient, _note, _cmx)) = derive_ironwood_note_parts(
+                                fvk,
+                                &cand.diversifier,
+                                cand.value,
+                                &cand.rho,
+                                &cand.rseed,
+                                cand.scope_code,
+                                cand.note_version,
+                            ) {
+                                out.push(JsSpendableNote {
+                                    id: cand.id,
+                                    recipient: hex::encode(recipient.to_raw_address_bytes()),
+                                    value_zatoshis: cand.value,
+                                    nullifier: hex::encode(&cand.nf),
+                                    height: cand.height,
+                                    tree_position: cand.tree_pos,
+                                });
+                            }
+                        }
+                    }
+                    Ok(out)
+                },
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree witness query error: {e:?}")))?
+            .unwrap_or_default();
 
         Ok(result)
     }
@@ -536,18 +1361,88 @@ impl WalletHandle {
         let mut hashes: Vec<[u8; 32]> = Vec::with_capacity(ancestor_hashes.len());
         for b in ancestor_hashes {
             if b.len() != 32 {
-                return Err(Error::new(Status::InvalidArg, "Ancestor hash must be 32 bytes".to_string()));
+                return Err(Error::new(
+                    Status::InvalidArg,
+                    "Ancestor hash must be 32 bytes".to_string(),
+                ));
             }
             let mut arr = [0u8; 32];
             arr.copy_from_slice(&b);
             hashes.push(arr);
         }
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        Scanner::resolve_reorg(db_guard.conn_mut(), from_height, &hashes)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        let init_frontier_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+            .and_then(|s| s.parse::<u32>().ok());
+        let init_frontier_hash = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HASH)?
+            .and_then(|h| hex::decode(h).ok());
+
+        let mut fork_height = None;
+        for (idx, hash) in hashes.iter().enumerate() {
+            let Some(h) = from_height.checked_sub(idx as u32) else {
+                break;
+            };
+            let row_hash: Option<Vec<u8>> = db_guard
+                .conn()
+                .query_row(
+                    "SELECT hash FROM blocks WHERE height = ?1",
+                    params![h as i64],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+            if let Some(ref rh) = row_hash {
+                if rh.as_slice() == hash.as_slice() {
+                    fork_height = Some(h);
+                    break;
+                }
+            } else if init_frontier_h == Some(h) {
+                if let Some(ref init_h) = init_frontier_hash {
+                    if init_h.as_slice() == hash.as_slice() {
+                        fork_height = Some(h);
+                        break;
+                    }
+                }
+            }
+        }
+
+        let fork_h = fork_height.ok_or_else(|| {
+            Error::new(
+                Status::GenericFailure,
+                format!(
+                    "Reorg depth exceeded: no common ancestor found from height {} within {} blocks",
+                    from_height,
+                    hashes.len()
+                ),
+            )
+        })?;
+
+        let mut wdb = db_guard.wallet_db_mut();
+        let trunc_h = wdb
+            .transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<u32, TxExtErr> {
+                let truncated = tx_wdb
+                    .truncate_to_height(BlockHeight::from_u32(fork_h))
+                    .map_err(|e| {
+                        Error::new(
+                            Status::GenericFailure,
+                            format!("truncate_to_height failed: {e}"),
+                        )
+                    })?;
+                let trunc_u32 = u32::from(truncated);
+                ext.execute(
+                    "DELETE FROM ext_wallet_transactions WHERE height > ?1",
+                    params![trunc_u32 as i64],
+                )?;
+                Ok(trunc_u32)
+            })
+            .map_err(Error::from)?;
+
+        Ok(trunc_h)
     }
 
     /// Reserves notes for an in-flight send transaction under BEGIN IMMEDIATE.
@@ -559,67 +1454,165 @@ impl WalletHandle {
         expiry_height: u32,
     ) -> Result<()> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(&txid);
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let tip_height: u32 = db_guard.conn()
-            .query_row("SELECT height FROM scanned_blocks ORDER BY height DESC LIMIT 1", [], |r| r.get(0))
+        let tip_height: u32 = db_guard
+            .conn()
+            .query_row("SELECT height FROM blocks ORDER BY height DESC LIMIT 1", [], |r| {
+                r.get(0)
+            })
             .unwrap_or(0);
+
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
+            .as_secs() as i64;
+        let stale_threshold =
+            now.saturating_sub(crate::pending_spends::DEFAULT_STALE_RESERVATION_TIMEOUT_SECS as i64);
+        let pid = std::process::id() as i64;
 
         let mut note_pairs = Vec::with_capacity(notes.len());
         for note_id in notes {
-            let nf_bytes: Vec<u8> = db_guard.conn()
-                .query_row("SELECT nullifier FROM received_notes WHERE id = ?1", rusqlite::params![note_id], |r| r.get(0))
-                .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to find note {}: {}", note_id, e)))?;
+            let nf_bytes: Vec<u8> = db_guard
+                .conn()
+                .query_row(
+                    "SELECT nf FROM ironwood_received_notes WHERE id = ?1 AND nf IS NOT NULL",
+                    params![note_id],
+                    |r| r.get(0),
+                )
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Failed to find note {}: {}", note_id, e),
+                    )
+                })?;
 
             if nf_bytes.len() != 32 {
-                return Err(Error::new(Status::GenericFailure, "Corrupt nullifier in DB".to_string()));
+                return Err(Error::new(
+                    Status::GenericFailure,
+                    "Corrupt nullifier in DB".to_string(),
+                ));
             }
             let mut nf_arr = [0u8; 32];
             nf_arr.copy_from_slice(&nf_bytes);
             note_pairs.push((note_id, nf_arr));
         }
 
-        let pid = std::process::id();
-        PendingSpendsManager::reserve_notes(
-            db_guard.conn_mut(),
-            &note_pairs,
-            &txid_arr,
-            expiry_height,
-            pid,
-            tip_height,
-        )
-        .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            // Reap expired or stale ('reserved' > 120s heartbeat) shim reservations first.
+            ext.execute(
+                "DELETE FROM ext_pending_spends
+                 WHERE (expiry_height <= ?1)
+                    OR (state = 'reserved' AND heartbeat_at < ?2)",
+                params![tip_height as i64, stale_threshold],
+            )?;
+
+            for (note_id, nullifier) in &note_pairs {
+                let is_spent: bool = ext
+                    .query_row(
+                        "SELECT EXISTS(
+                             SELECT 1 FROM ironwood_received_note_spends sp
+                             JOIN transactions st ON st.id_tx = sp.transaction_id
+                             WHERE sp.ironwood_received_note_id = ?1
+                               AND (st.mined_height IS NOT NULL OR st.expiry_height IS NULL OR st.expiry_height = 0 OR st.expiry_height > ?2)
+                         )",
+                        params![note_id, tip_height as i64],
+                        |r| r.get(0),
+                    )?;
+                if is_spent {
+                    return Err(TxExtErr::Napi(Error::new(
+                        Status::GenericFailure,
+                        format!("Note {} is already confirmed spent on chain", note_id),
+                    )));
+                }
+
+                if let Err(e) = ext.execute(
+                    "INSERT INTO ext_pending_spends (nullifier, note_id, txid, created_at, expiry_height, state, owner_pid, heartbeat_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, 'reserved', ?6, ?7)",
+                    params![
+                        &nullifier[..],
+                        note_id,
+                        &txid_arr[..],
+                        now,
+                        expiry_height as i64,
+                        pid,
+                        now,
+                    ],
+                ) {
+                    return Err(TxExtErr::Napi(Error::new(
+                        Status::GenericFailure,
+                        format!("Note {} is already reserved in ext_pending_spends: {}", note_id, e),
+                    )));
+                }
+            }
+
+            Ok(())
+        })
+        .map_err(Error::from)?;
+
+        Ok(())
     }
 
     fn mark_broadcast_internal(&self, txid: &[u8], reservation_id: Option<&[u8]>) -> Result<u32> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(txid);
 
         let mut res_arr = [0u8; 32];
-        let res_ref = if let Some(r) = reservation_id {
+        let has_res = if let Some(r) = reservation_id {
             if r.len() != 32 {
-                return Err(Error::new(Status::InvalidArg, "reservation_id must be 32 bytes".to_string()));
+                return Err(Error::new(
+                    Status::InvalidArg,
+                    "reservation_id must be 32 bytes".to_string(),
+                ));
             }
             res_arr.copy_from_slice(r);
-            Some(&res_arr)
+            true
         } else {
-            None
+            false
         };
 
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let updated = PendingSpendsManager::mark_broadcast_with_reservation(db_guard.conn(), &txid_arr, res_ref)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let updated = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                let rows = if has_res {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET state = 'broadcast', txid = ?1
+                         WHERE txid = ?2 AND state = 'reserved'",
+                        params![&txid_arr[..], &res_arr[..]],
+                    )?
+                } else {
+                    ext.execute(
+                        "UPDATE ext_pending_spends SET state = 'broadcast'
+                         WHERE txid = ?1 AND state = 'reserved'",
+                        params![&txid_arr[..]],
+                    )?
+                };
+                Ok(rows)
+            })
+            .map_err(Error::from)?;
 
         Ok(updated as u32)
     }
@@ -640,16 +1633,35 @@ impl WalletHandle {
     #[napi]
     pub fn refresh_heartbeat(&self, reservation_id: Buffer) -> Result<u32> {
         if reservation_id.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "reservation_id must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "reservation_id must be 32 bytes".to_string(),
+            ));
         }
         let mut res_arr = [0u8; 32];
         res_arr.copy_from_slice(&reservation_id);
 
-        let db_guard = self.db.lock()
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
+            .as_secs() as i64;
+        let pid = std::process::id() as i64;
+
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let updated = PendingSpendsManager::refresh_heartbeat(db_guard.conn(), &res_arr, std::process::id())
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let updated = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "UPDATE ext_pending_spends SET heartbeat_at = ?1
+                     WHERE txid = ?2 AND owner_pid = ?3 AND state = 'reserved'",
+                    params![now, &res_arr[..], pid],
+                )?)
+            })
+            .map_err(Error::from)?;
 
         Ok(updated as u32)
     }
@@ -667,30 +1679,75 @@ impl WalletHandle {
     /// Returns the 32-byte Ironwood commitment tree root at the specified block height.
     #[napi]
     pub fn get_tree_root_at_height(&self, height: u32) -> Result<Option<Buffer>> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let store = crate::shard_store::SqliteShardStore::new(db_guard.conn(), "ironwood_tree");
-        let tree = crate::shard_store::IronwoodShardTree::new(store, 100);
-        let cid = zcash_protocol::consensus::BlockHeight::from_u32(height);
-        let root = tree.root_at_checkpoint_id(&cid)
-            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?;
-        Ok(root.map(|r| Buffer::from(r.to_bytes().to_vec())))
+
+        let init_frontier_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?
+            .and_then(|s| s.parse::<u32>().ok());
+        let block_row: Option<Option<i64>> = db_guard
+            .conn()
+            .query_row(
+                "SELECT ironwood_commitment_tree_size FROM blocks WHERE height = ?1",
+                params![height as i64],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+
+        if block_row.is_none() && init_frontier_h != Some(height) {
+            return Ok(None);
+        }
+
+        if let Some(cid) = resolve_ironwood_checkpoint_at_or_before(db_guard.conn(), height)? {
+            let mut wdb = db_guard.wallet_db_mut();
+            let root = wdb
+                .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
+                    tree.root_at_checkpoint_id(&cid)
+                })
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?
+                .flatten();
+            return Ok(root.map(|r| Buffer::from(r.to_bytes().to_vec())));
+        }
+
+        if let Some(tree_sz_opt) = block_row {
+            if tree_sz_opt.unwrap_or(0) == 0 {
+                return Ok(Some(Buffer::from(
+                    orchard::Anchor::empty_tree().to_bytes().to_vec(),
+                )));
+            }
+        }
+        Ok(None)
     }
 
     /// Cancels an in-flight reservation if proving fails or transaction is aborted.
     #[napi]
     pub fn cancel_reservation(&self, txid: Buffer) -> Result<u32> {
         if txid.len() != 32 {
-            return Err(Error::new(Status::InvalidArg, "txid must be 32 bytes".to_string()));
+            return Err(Error::new(
+                Status::InvalidArg,
+                "txid must be 32 bytes".to_string(),
+            ));
         }
         let mut txid_arr = [0u8; 32];
         txid_arr.copy_from_slice(&txid);
 
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
 
-        let deleted = PendingSpendsManager::cancel_reservation(db_guard.conn(), &txid_arr)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let deleted = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "DELETE FROM ext_pending_spends
+                     WHERE txid = ?1 AND state = 'reserved'",
+                    params![&txid_arr[..]],
+                )?)
+            })
+            .map_err(Error::from)?;
 
         Ok(deleted as u32)
     }
@@ -698,27 +1755,87 @@ impl WalletHandle {
     /// Resets wallet state (wipes scanned blocks, notes, tree, and pending spends, clearing chain continuity metadata).
     #[napi]
     pub fn reset(&self) -> Result<()> {
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
+
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<(), TxExtErr> {
+            ext.execute("DELETE FROM ext_ironwood_note_meta", [])?;
+            ext.execute("DELETE FROM ext_wallet_transactions", [])?;
+            ext.execute("DELETE FROM ext_tx_fetch_queue", [])?;
+            // Clean up ext_pending_spends if present (added in Phase 2 reservation shim)
+            let has_ext_pending: bool = ext
+                .query_row(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ext_pending_spends'",
+                    [],
+                    |_| Ok(true),
+                )
+                .optional()?
+                .unwrap_or(false);
+            if has_ext_pending {
+                ext.execute("DELETE FROM ext_pending_spends", [])?;
+            }
+            ext.execute(
+                "DELETE FROM ext_wallet_metadata WHERE key IN (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    ext_metadata_keys::FIRST_SCANNED_HEIGHT,
+                    ext_metadata_keys::FIRST_SCANNED_HASH,
+                    EXT_KEY_INIT_FRONTIER_HEIGHT,
+                    EXT_KEY_INIT_FRONTIER_TREE_SIZE,
+                    EXT_KEY_INIT_FRONTIER_HASH,
+                ],
+            )?;
+
+            // Clear upstream commitment trees and scanned history while preserving account rows.
+            let _ = tx_wdb;
+            Ok(())
+        })
+        .map_err(Error::from)?;
+
         let conn = db_guard.conn_mut();
-        let tx = conn.transaction()
+        let tx = conn
+            .transaction()
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM scanned_blocks", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM received_notes", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM pending_spends", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM ironwood_tree_shards", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM ironwood_tree_cap", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM ironwood_tree_checkpoint_marks_removed", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM ironwood_tree_checkpoints", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
-        tx.execute("DELETE FROM wallet_metadata WHERE key = 'first_scanned_height' OR key = 'first_scanned_hash'", [])
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        for table in [
+            "ironwood_received_note_spends",
+            "ironwood_received_notes",
+            "orchard_received_note_spends",
+            "orchard_received_notes",
+            "sapling_received_note_spends",
+            "sapling_received_notes",
+            "transparent_received_output_spends",
+            "transparent_received_outputs",
+            "transparent_spend_map",
+            "transparent_spend_locator_map",
+            "transparent_spend_search_queue",
+            "sent_notes",
+            "tx_retrieval_queue",
+            "tx_locator_map",
+            "nullifier_map",
+            "transactions",
+            "ironwood_tree_retained_checkpoints",
+            "ironwood_tree_checkpoint_marks_removed",
+            "ironwood_tree_checkpoints",
+            "ironwood_tree_cap",
+            "ironwood_tree_shards",
+            "orchard_tree_retained_checkpoints",
+            "orchard_tree_checkpoint_marks_removed",
+            "orchard_tree_checkpoints",
+            "orchard_tree_cap",
+            "orchard_tree_shards",
+            "sapling_tree_retained_checkpoints",
+            "sapling_tree_checkpoint_marks_removed",
+            "sapling_tree_checkpoints",
+            "sapling_tree_cap",
+            "sapling_tree_shards",
+            "blocks",
+            "scan_queue",
+        ] {
+            tx.execute(&format!("DELETE FROM {table}"), [])
+                .map_err(|e| Error::new(Status::GenericFailure, format!("reset {table}: {e}")))?;
+        }
         tx.commit()
             .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
         Ok(())
@@ -727,39 +1844,54 @@ impl WalletHandle {
     /// Returns the 32-byte Ironwood commitment tree root at the specified checkpoint depth (0 = tip).
     #[napi]
     pub fn get_tree_root(&self, depth: Option<u32>) -> Result<Option<Buffer>> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let store = crate::shard_store::SqliteShardStore::new(db_guard.conn(), "ironwood_tree");
-        let tree = crate::shard_store::IronwoodShardTree::new(store, 100);
-        let root = tree.root_at_checkpoint_depth(depth.map(|d| d as usize))
-            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let root = wdb
+            .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
+                tree.root_at_checkpoint_depth(depth.map(|d| d as usize))
+            })
+            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {:?}", e)))?
+            .flatten();
         Ok(root.map(|r| Buffer::from(r.to_bytes().to_vec())))
     }
 
     /// Looks up a received note by its 32-byte commitment hex (cmx).
     #[napi]
     pub fn get_note_by_cmx(&self, cmx_hex: String) -> Result<Option<JsSpendableNote>> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let cmx_bytes = hex::decode(&cmx_hex)
             .map_err(|e| Error::new(Status::InvalidArg, format!("Invalid cmx hex: {}", e)))?;
 
-        let row = db_guard.conn().query_row(
-            "SELECT id, recipient, value_zatoshis, nullifier, height, tree_position 
-             FROM received_notes WHERE cmx = ?1",
-            rusqlite::params![&cmx_bytes],
-            |r| {
-                let nullifier_bytes: Vec<u8> = r.get(3)?;
-                Ok(JsSpendableNote {
-                    id: r.get(0)?,
-                    recipient: r.get(1)?,
-                    value_zatoshis: r.get(2)?,
-                    nullifier: hex::encode(nullifier_bytes),
-                    height: r.get(4)?,
-                    tree_position: r.get(5)?,
-                })
-            },
-        );
+        let row = db_guard
+            .conn()
+            .query_row(
+                "SELECT rn.id, m.recipient, rn.value, rn.nf, t.mined_height, rn.commitment_tree_position
+                 FROM ext_ironwood_note_meta m
+                 JOIN ironwood_received_notes rn ON rn.id = m.note_id
+                 JOIN transactions t ON t.id_tx = rn.transaction_id
+                 WHERE m.cmx = ?1",
+                params![&cmx_bytes],
+                |r| {
+                    let recipient_bytes: Vec<u8> = r.get(1)?;
+                    let nullifier_bytes: Vec<u8> = r.get(3)?;
+                    let height: Option<u32> = r.get(4)?;
+                    let tree_pos: Option<i64> = r.get(5)?;
+                    Ok(JsSpendableNote {
+                        id: r.get(0)?,
+                        recipient: hex::encode(recipient_bytes),
+                        value_zatoshis: r.get(2)?,
+                        nullifier: hex::encode(nullifier_bytes),
+                        height: height.unwrap_or(0),
+                        tree_position: tree_pos.unwrap_or(0),
+                    })
+                },
+            );
 
         match row {
             Ok(note) => Ok(Some(note)),
@@ -783,32 +1915,38 @@ impl WalletHandle {
         counterparty: Option<String>,
         pool: String,
     ) -> Result<()> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let conn = db_guard.conn();
-        conn.execute(
-            "INSERT INTO wallet_transactions (
-                txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
-            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())
-            ON CONFLICT(txid, action_index, direction) DO UPDATE SET
-                height = excluded.height,
-                value = excluded.value,
-                fee = excluded.fee,
-                memo = excluded.memo,
-                counterparty = excluded.counterparty,
-                pool = excluded.pool",
-            rusqlite::params![
-                txid,
-                action_index,
-                height,
-                direction,
-                value,
-                fee,
-                memo,
-                counterparty,
-                pool,
-            ],
-        ).map_err(|e| Error::new(Status::GenericFailure, format!("Failed to upsert wallet transaction: {}", e)))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            ext.execute(
+                "INSERT INTO ext_wallet_transactions (
+                    txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
+                ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, unixepoch())
+                ON CONFLICT(txid, action_index, direction) DO UPDATE SET
+                    height = excluded.height,
+                    value = excluded.value,
+                    fee = excluded.fee,
+                    memo = excluded.memo,
+                    counterparty = excluded.counterparty,
+                    pool = excluded.pool",
+                params![
+                    txid,
+                    action_index,
+                    height,
+                    direction,
+                    value,
+                    fee,
+                    memo,
+                    counterparty,
+                    pool,
+                ],
+            )?;
+            Ok(())
+        })
+        .map_err(Error::from)?;
         Ok(())
     }
 
@@ -819,34 +1957,40 @@ impl WalletHandle {
         limit: Option<u32>,
         offset: Option<u32>,
     ) -> Result<Vec<JsPersistedTransaction>> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
         let lim = limit.unwrap_or(100);
         let off = offset.unwrap_or(0);
 
-        let mut stmt = conn.prepare(
-            "SELECT id, txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
-             FROM wallet_transactions
-             ORDER BY height DESC, id DESC
-             LIMIT ?1 OFFSET ?2"
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, txid, action_index, height, direction, value, fee, memo, counterparty, pool, created_at
+                 FROM ext_wallet_transactions
+                 ORDER BY height DESC, id DESC
+                 LIMIT ?1 OFFSET ?2",
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
-        let rows = stmt.query_map(rusqlite::params![lim, off], |row| {
-            Ok(JsPersistedTransaction {
-                id: row.get(0)?,
-                txid: row.get(1)?,
-                action_index: row.get(2)?,
-                height: row.get(3)?,
-                direction: row.get(4)?,
-                value: row.get(5)?,
-                fee: row.get(6)?,
-                memo: row.get(7)?,
-                counterparty: row.get(8)?,
-                pool: row.get(9)?,
-                created_at: row.get(10)?,
+        let rows = stmt
+            .query_map(params![lim, off], |row| {
+                Ok(JsPersistedTransaction {
+                    id: row.get(0)?,
+                    txid: row.get(1)?,
+                    action_index: row.get(2)?,
+                    height: row.get(3)?,
+                    direction: row.get(4)?,
+                    value: row.get(5)?,
+                    fee: row.get(6)?,
+                    memo: row.get(7)?,
+                    counterparty: row.get(8)?,
+                    pool: row.get(9)?,
+                    created_at: row.get(10)?,
+                })
             })
-        }).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
         let mut txs = Vec::new();
         for r in rows {
@@ -858,27 +2002,48 @@ impl WalletHandle {
     /// Returns all distinct transaction IDs (and their heights) that touched the wallet in the given block range.
     #[napi]
     pub fn get_touched_transactions(&self, min_height: u32, max_height: u32) -> Result<Vec<JsTouchedTx>> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
 
-        let mut stmt = conn.prepare(
-            "SELECT DISTINCT txid, height FROM (
-                SELECT txid, height FROM received_notes WHERE height >= ?1 AND height <= ?2
-                UNION
-                SELECT spent_in_txid AS txid, spent_at_height AS height FROM received_notes 
-                WHERE spent_at_height >= ?1 AND spent_at_height <= ?2 AND spent_in_txid IS NOT NULL
-             ) WHERE txid IS NOT NULL"
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT t.txid, t.mined_height
+                 FROM transactions t
+                 WHERE t.mined_height IS NOT NULL
+                   AND t.mined_height >= ?1
+                   AND t.mined_height <= ?2
+                   AND (
+                     EXISTS (
+                       SELECT 1 FROM ironwood_received_notes rn
+                       WHERE rn.transaction_id = t.id_tx
+                         AND rn.account_id = (SELECT id FROM accounts WHERE uuid = ?3)
+                     )
+                     OR EXISTS (
+                       SELECT 1 FROM ironwood_received_note_spends sp
+                       JOIN ironwood_received_notes rn ON rn.id = sp.ironwood_received_note_id
+                       WHERE sp.transaction_id = t.id_tx
+                         AND rn.account_id = (SELECT id FROM accounts WHERE uuid = ?3)
+                     )
+                   )",
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
-        let rows = stmt.query_map(rusqlite::params![min_height, max_height], |row| {
-            let txid_bytes: Vec<u8> = row.get(0)?;
-            let height: u32 = row.get(1)?;
-            Ok(JsTouchedTx {
-                txid_bytes: Buffer::from(txid_bytes),
-                height,
-            })
-        }).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let rows = stmt
+            .query_map(
+                params![min_height, max_height, self.account_uuid.expose_uuid()],
+                |row| {
+                    let txid_bytes: Vec<u8> = row.get(0)?;
+                    let height: u32 = row.get(1)?;
+                    Ok(JsTouchedTx {
+                        txid_bytes: Buffer::from(txid_bytes),
+                        height,
+                    })
+                },
+            )
+            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
 
         let mut touched = Vec::new();
         for r in rows {
@@ -889,39 +2054,57 @@ impl WalletHandle {
 
     /// Records a transaction fetch attempt in the persistent retry queue.
     #[napi]
-    pub fn record_tx_fetch_attempt(&self, txid: String, height: u32, status: String, error: Option<String>) -> Result<()> {
-        let db_guard = self.db.lock()
+    pub fn record_tx_fetch_attempt(
+        &self,
+        txid: String,
+        height: u32,
+        status: String,
+        error: Option<String>,
+    ) -> Result<()> {
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let conn = db_guard.conn();
-        conn.execute(
-            "INSERT INTO tx_fetch_queue (txid, height, status, attempts, last_error, updated_at)
-             VALUES (?1, ?2, ?3, 1, ?4, unixepoch())
-             ON CONFLICT(txid) DO UPDATE SET
-                 status = excluded.status,
-                 attempts = tx_fetch_queue.attempts + 1,
-                 last_error = excluded.last_error,
-                 updated_at = excluded.updated_at",
-            rusqlite::params![txid, height, status, error],
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|_, ext| -> std::result::Result<(), TxExtErr> {
+            ext.execute(
+                "INSERT INTO ext_tx_fetch_queue (txid, height, status, attempts, last_error, updated_at)
+                 VALUES (?1, ?2, ?3, 1, ?4, unixepoch())
+                 ON CONFLICT(txid) DO UPDATE SET
+                     status = excluded.status,
+                     attempts = ext_tx_fetch_queue.attempts + 1,
+                     last_error = excluded.last_error,
+                     updated_at = excluded.updated_at",
+                params![txid, height, status, error],
+            )?;
+            Ok(())
+        })
+        .map_err(Error::from)?;
         Ok(())
     }
 
     /// Returns counts of pending and failed transaction fetches.
     #[napi]
     pub fn get_tx_fetch_counts(&self) -> Result<JsTxFetchStatus> {
-        let db_guard = self.db.lock()
+        let db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
         let conn = db_guard.conn();
-        let pending: u32 = conn.query_row(
-            "SELECT COUNT(*) FROM tx_fetch_queue WHERE status = 'pending'",
-            [],
-            |r| r.get(0),
-        ).unwrap_or(0);
-        let failed: u32 = conn.query_row(
-            "SELECT COUNT(*) FROM tx_fetch_queue WHERE status = 'failed'",
-            [],
-            |r| r.get(0),
-        ).unwrap_or(0);
+        let pending: u32 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM ext_tx_fetch_queue WHERE status = 'pending'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        let failed: u32 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM ext_tx_fetch_queue WHERE status = 'failed'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
         Ok(JsTxFetchStatus {
             pending_count: pending,
             failed_count: failed,
@@ -931,27 +2114,41 @@ impl WalletHandle {
     /// Deletes wallet_transactions rows at height >= from_height (e.g. on chain reorganization).
     #[napi]
     pub fn delete_wallet_transactions_from_height(&self, from_height: u32) -> Result<u32> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let count = db_guard.conn().execute(
-            "DELETE FROM wallet_transactions WHERE height >= ?1",
-            rusqlite::params![from_height as i64],
-        ).map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?;
+        let mut wdb = db_guard.wallet_db_mut();
+        let count = wdb
+            .transactionally_with_extension(|_, ext| -> std::result::Result<usize, TxExtErr> {
+                Ok(ext.execute(
+                    "DELETE FROM ext_wallet_transactions WHERE height >= ?1",
+                    params![from_height as i64],
+                )?)
+            })
+            .map_err(Error::from)?;
         Ok(count as u32)
     }
 
     /// Checks whether the wallet's commitment tree is empty (no checkpoints and no scanned blocks).
     #[napi]
     pub fn is_tree_empty(&self) -> Result<bool> {
-        let db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {}", e)))?;
-        let count: i64 = db_guard.conn()
-            .query_row("SELECT COUNT(*) FROM ironwood_tree_checkpoints", [], |r| r.get(0))
+        let blocks_count: i64 = db_guard
+            .conn()
+            .query_row("SELECT COUNT(*) FROM blocks", [], |r| r.get(0))
             .unwrap_or(0);
-        let scanned_count: i64 = db_guard.conn()
-            .query_row("SELECT COUNT(*) FROM scanned_blocks", [], |r| r.get(0))
+        let mut wdb = db_guard.wallet_db_mut();
+        let checkpoint_count = wdb
+            .with_ironwood_tree_mut::<_, usize, ShardTreeError<CommitmentTreeError>>(|tree| {
+                tree.store().checkpoint_count().map_err(ShardTreeError::Storage)
+            })
+            .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {e:?}")))?
             .unwrap_or(0);
-        Ok(count == 0 && scanned_count == 0)
+        Ok(checkpoint_count == 0 && blocks_count == 0)
     }
 
     /// Initializes the commitment tree frontier from a machine-captured or lightwalletd GetTreeState
@@ -977,34 +2174,51 @@ impl WalletHandle {
             ));
         }
 
-        let mut db_guard = self.db.lock()
+        let mut db_guard = self
+            .db
+            .lock()
             .map_err(|e| Error::new(Status::GenericFailure, format!("DB lock error: {e}")))?;
 
-        // Idempotency check: see if scanned_blocks already has a record at this height
-        let existing: Option<(i64, Vec<u8>)> = db_guard.conn().query_row(
-            "SELECT tree_size, block_hash FROM scanned_blocks WHERE height = ?1",
-            rusqlite::params![height as i64],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        ).optional().map_err(|e| Error::new(Status::GenericFailure, format!("DB query error: {e}")))?;
+        let existing_init_h = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_HEIGHT)?;
+        let existing_init_sz = get_ext_meta(db_guard.conn(), EXT_KEY_INIT_FRONTIER_TREE_SIZE)?;
+        let existing_block_match: Option<u32> = db_guard
+            .conn()
+            .query_row(
+                "SELECT ironwood_commitment_tree_size FROM blocks WHERE height = ?1",
+                params![height as i64],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| Error::new(Status::GenericFailure, format!("DB query error: {e}")))?;
 
-        if let Some((existing_sz, _)) = existing {
-            if existing_sz as u32 == expected_tree_size {
-                let store = crate::shard_store::SqliteShardStore::new(db_guard.conn(), "ironwood_tree");
-                let shard_tree = crate::IronwoodShardTree::new(store, 100);
-                if let Ok(Some(root)) = shard_tree.root_at_checkpoint_id(&BlockHeight::from_u32(height)) {
-                    return Ok(JsTreeFrontierInitResult {
-                        height,
-                        tree_size: expected_tree_size,
-                        root_hex: hex::encode(root.to_bytes()),
-                        already_initialized: true,
-                    });
-                }
+        let matches_init_meta = existing_init_h.as_deref() == Some(&height.to_string())
+            && existing_init_sz.as_deref() == Some(&expected_tree_size.to_string());
+        let matches_block = existing_block_match == Some(expected_tree_size);
+
+        if matches_init_meta || matches_block {
+            let mut wdb = db_guard.wallet_db_mut();
+            let existing_root = wdb
+                .with_ironwood_tree_mut::<_, _, ShardTreeError<CommitmentTreeError>>(|tree| {
+                    tree.root_at_checkpoint_id(&BlockHeight::from_u32(height))
+                })
+                .map_err(|e| Error::new(Status::GenericFailure, format!("Tree error: {e:?}")))?
+                .flatten();
+            if let Some(root) = existing_root {
+                return Ok(JsTreeFrontierInitResult {
+                    height,
+                    tree_size: expected_tree_size,
+                    root_hex: hex::encode(root.to_bytes()),
+                    already_initialized: true,
+                });
             }
         }
 
-        // Parse frontier bytes
-        let bytes = hex::decode(trimmed_hex)
-            .map_err(|e| Error::new(Status::InvalidArg, format!("Invalid frontier hex encoding at height {height}: {e}")))?;
+        let bytes = hex::decode(trimmed_hex).map_err(|e| {
+            Error::new(
+                Status::InvalidArg,
+                format!("Invalid frontier hex encoding at height {height}: {e}"),
+            )
+        })?;
 
         let (parsed_size, frontier, root_hex) = if bytes.is_empty() || trimmed_hex == "000000" {
             if expected_tree_size > 0 {
@@ -1013,10 +2227,23 @@ impl WalletHandle {
                     format!("Ironwood frontier is empty (zero bytes) but expected tree size is {expected_tree_size} at height {height}"),
                 ));
             }
-            (0u32, incrementalmerkletree::frontier::Frontier::empty(), hex::encode(orchard::Anchor::empty_tree().to_bytes()))
+            (
+                0u32,
+                incrementalmerkletree::frontier::Frontier::empty(),
+                hex::encode(orchard::Anchor::empty_tree().to_bytes()),
+            )
         } else {
-            let tree = zcash_primitives::merkle_tree::read_commitment_tree::<orchard::tree::MerkleHashOrchard, _, 32>(&bytes[..])
-                .map_err(|e| Error::new(Status::InvalidArg, format!("Failed to parse Ironwood commitment tree frontier at height {height}: {e}")))?;
+            let tree = zcash_primitives::merkle_tree::read_commitment_tree::<
+                orchard::tree::MerkleHashOrchard,
+                _,
+                32,
+            >(&bytes[..])
+            .map_err(|e| {
+                Error::new(
+                    Status::InvalidArg,
+                    format!("Failed to parse Ironwood commitment tree frontier at height {height}: {e}"),
+                )
+            })?;
             let size = tree.size() as u32;
             if size != expected_tree_size {
                 return Err(Error::new(
@@ -1030,50 +2257,52 @@ impl WalletHandle {
             (size, tree.to_frontier(), hex::encode(root_anchor.to_bytes()))
         };
 
-        // Insert into ShardTree and scanned_blocks atomically
-        let tx = db_guard.conn_mut().transaction()
-            .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to start transaction: {e}")))?;
+        let block_hash_hex = block_hash.as_ref().map(|b| hex::encode(&b[..]));
+        let mut wdb = db_guard.wallet_db_mut();
+        wdb.transactionally_with_extension(|tx_wdb, ext| -> std::result::Result<(), TxExtErr> {
+            tx_wdb
+                .with_ironwood_tree_mut::<_, (), ShardTreeError<CommitmentTreeError>>(|shard_tree| {
+                    shard_tree.insert_frontier(
+                        frontier.clone(),
+                        Retention::Checkpoint {
+                            id: BlockHeight::from_u32(height),
+                            marking: Marking::Reference,
+                        },
+                    )?;
+                    Ok(())
+                })
+                .map_err(|e| {
+                    Error::new(
+                        Status::GenericFailure,
+                        format!("Failed to insert frontier into ShardTree: {e:?}"),
+                    )
+                })?;
 
-        {
-            let store = crate::shard_store::SqliteShardStore::new(&tx, "ironwood_tree");
-            let mut shard_tree = crate::IronwoodShardTree::new(store, 100);
-            shard_tree.insert_frontier(
-                frontier,
-                incrementalmerkletree::Retention::Checkpoint {
-                    id: BlockHeight::from_u32(height),
-                    marking: incrementalmerkletree::Marking::None,
-                },
-            ).map_err(|e| Error::new(Status::GenericFailure, format!("Failed to insert frontier into ShardTree: {e:?}")))?;
-        }
+            ext.execute(
+                "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                params![EXT_KEY_INIT_FRONTIER_HEIGHT, height.to_string()],
+            )?;
+            ext.execute(
+                "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                params![EXT_KEY_INIT_FRONTIER_TREE_SIZE, parsed_size.to_string()],
+            )?;
+            if let Some(ref h_hex) = block_hash_hex {
+                ext.execute(
+                    "INSERT OR REPLACE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                    params![EXT_KEY_INIT_FRONTIER_HASH, h_hex],
+                )?;
+            }
+            ext.execute(
+                "INSERT OR IGNORE INTO ext_wallet_metadata (key, value) VALUES (?1, ?2)",
+                params![
+                    ext_metadata_keys::FIRST_SCANNED_HEIGHT,
+                    (height + 1).to_string()
+                ],
+            )?;
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| Error::new(Status::GenericFailure, e.to_string()))?
-            .as_secs() as i64;
-        let hash_bytes = match block_hash {
-            Some(ref buf) => buf.to_vec(),
-            None => vec![0u8; 32],
-        };
-
-        tx.execute(
-            "INSERT OR REPLACE INTO scanned_blocks (height, block_hash, prev_hash, tree_size, scanned_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            rusqlite::params![
-                height as i64,
-                &hash_bytes,
-                &vec![0u8; 32],
-                parsed_size as i64,
-                now,
-            ],
-        ).map_err(|e| Error::new(Status::GenericFailure, format!("Failed to insert scanned_block checkpoint: {e}")))?;
-
-        tx.execute(
-            "INSERT OR IGNORE INTO wallet_metadata (key, value) VALUES ('first_scanned_height', ?1)",
-            rusqlite::params![(height + 1).to_string()],
-        ).map_err(|e| Error::new(Status::GenericFailure, format!("Failed to update wallet_metadata: {e}")))?;
-
-        tx.commit()
-            .map_err(|e| Error::new(Status::GenericFailure, format!("Failed to commit frontier transaction: {e}")))?;
+            Ok(())
+        })
+        .map_err(Error::from)?;
 
         Ok(JsTreeFrontierInitResult {
             height,

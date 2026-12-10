@@ -81,6 +81,17 @@ Thrown when transaction building is attempted within one block before a network 
 | `prototype` | `JsonRpcVerifier`  |
 | `redactUrl` | `(urlStr: string) => string`  |
 
+### `class LegacyWalletDbError`
+
+Thrown when `WalletHandle.open` encounters a pre-0.1.0-alpha.8 SQLite wallet database
+that cannot be migrated in place without losing state or risking data corruption.
+
+**Members & Methods**:
+
+| Member | Type / Description |
+| :--- | :--- |
+| `prototype` | `LegacyWalletDbError`  |
+
 ## Core Functions
 
 ### `createClient()`
@@ -287,6 +298,22 @@ Classifies an explorer search box input:
 function classifyExplorerQuery(input: string): ClassifiedQuery;
 ```
 
+### `wrapLegacyWalletDbError()`
+
+```typescript
+function wrapLegacyWalletDbError(err: unknown): unknown;
+```
+
+### `openWallet()`
+
+Opens a `WalletHandle` for an `Account` or `WatchOnlyAccount`, automatically forwarding
+`isWatchOnly(account)` so UFVK-only accounts are imported as `AccountPurpose::ViewOnly`,
+and wrapping legacy alpha.x database rejections in `LegacyWalletDbError`.
+
+```typescript
+function openWallet(options: OpenWalletOptions): WalletHandle;
+```
+
 ### `clearDashboardWalletCache()`
 
 ```typescript
@@ -311,7 +338,7 @@ Opens or retrieves a cached WalletHandle for the given (network, account)
 persisted under ~/.zcash-app/dashboard/ with strict 0700 dir and 0600 file permissions.
 
 ```typescript
-function getDashboardWallet(network: string, accountId: string, ufvk: string, birthday?: number): WalletHandle;
+function getDashboardWallet(network: string, accountId: string, ufvk: string, birthday?: number, watchOnly?: boolean): WalletHandle;
 ```
 
 ### `getDashboardSyncStatus()`
@@ -405,6 +432,8 @@ function startDashboardSync(client: ZcashClient, wallet: WalletHandle, options?:
 
 ### `interface ClassifiedQuery`
 
+### `interface OpenWalletOptions`
+
 ### `interface DashboardSyncStatus`
 
 SECURITY NOTICE:
@@ -476,4 +505,8 @@ Known Zcash Consensus Branch IDs and their canonical Network Upgrade names.
 Sourced from ZIP 200, ZIP 253, and zcash_protocol consensus definitions.
 
 Type: `Readonly<Record<string, string>>`
+
+### `LEGACY_WALLET_DB_ERROR_PREFIX`
+
+Type: `"[LEGACY_WALLET_DB]"`
 

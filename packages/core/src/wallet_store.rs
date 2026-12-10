@@ -38,6 +38,11 @@ pub type BorrowedSqliteWalletDb<'a> =
 pub const ALPHA8_EXT_MIGRATION_ID: Uuid =
     Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0801);
 
+/// Fixed UUID for the Phase 2 reservation shim migration (`ext_pending_spends`).
+/// Removed in Phase 3 when `OutputLockStore` + `store_transactions_to_be_sent` replace the shim.
+pub const ALPHA8_PHASE2_SHIM_MIGRATION_ID: Uuid =
+    Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0802);
+
 /// Metadata keys stored in `ext_wallet_metadata`.
 pub mod ext_metadata_keys {
     pub const NETWORK: &str = "network";
@@ -167,10 +172,55 @@ impl RusqliteMigration for Alpha8ExternalSchemaMigration {
     }
 }
 
+/// Phase 2 temporary reservation shim migration creating `ext_pending_spends`.
+/// Replaced by `OutputLockStore` + `ironwood_received_note_spends` in Phase 3.
+struct Phase2ReservationShimMigration;
+
+impl Migration<Uuid> for Phase2ReservationShimMigration {
+    fn id(&self) -> Uuid {
+        ALPHA8_PHASE2_SHIM_MIGRATION_ID
+    }
+
+    fn dependencies(&self) -> HashSet<Uuid> {
+        [ALPHA8_EXT_MIGRATION_ID].into_iter().collect()
+    }
+
+    fn description(&self) -> &'static str {
+        "Create Phase 2 ext_pending_spends reservation shim table."
+    }
+}
+
+impl RusqliteMigration for Phase2ReservationShimMigration {
+    type Error = WalletMigrationError;
+
+    fn up(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), Self::Error> {
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS ext_pending_spends (
+                nullifier BLOB PRIMARY KEY,
+                note_id INTEGER REFERENCES ironwood_received_notes(id) ON DELETE SET NULL,
+                txid BLOB NOT NULL,
+                created_at INTEGER NOT NULL,
+                expiry_height INTEGER NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('reserved', 'broadcast', 'mined')),
+                owner_pid INTEGER NOT NULL,
+                heartbeat_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ext_idx_pending_spends_txid
+                ON ext_pending_spends(txid);
+            CREATE INDEX IF NOT EXISTS ext_idx_pending_spends_state
+                ON ext_pending_spends(state);",
+        )?;
+        Ok(())
+    }
+}
+
 /// Returns the list of external `schemerz` migrations required by `alpha.8`.
 pub fn alpha8_external_migrations() -> Vec<Box<dyn RusqliteMigration<Error = WalletMigrationError>>>
 {
-    vec![Box::new(Alpha8ExternalSchemaMigration)]
+    vec![
+        Box::new(Alpha8ExternalSchemaMigration),
+        Box::new(Phase2ReservationShimMigration),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -449,6 +499,11 @@ impl WalletStore {
     /// Returns the filesystem path associated with this wallet store.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// Returns the network parameters bound to this wallet store.
+    pub fn params(&self) -> &DynamicNetwork {
+        &self.params
     }
 
     /// Constructs a borrowed `zcash_client_sqlite::WalletDb` view over this connection.
