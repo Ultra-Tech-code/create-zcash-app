@@ -1,0 +1,11 @@
+=== LIVE TESTNET PRE-IRONWOOD-ACTIVATION COLD-START (4133995 .. 4134250) ===
+Endpoint: https://testnet.zec.rocks:443, birthday=4133995, endHeight=4134250
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Cold start detected for birthday 4133995 with empty tree. Initializing starting frontier at height 4133994...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting tree frontier initialized at height 4133994: size 0, root ae2935f1dfd8a24aed7c70df7de3a668eb7a49b1319880dde2bbd9031ae5d82f (already_init: false)
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting sync from height 4133995 to target 4134250 (tip: 4720872, batch size: 100, throttle: 25ms)...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Height: 4134250/4134250 (100.0%) | Req: 6 | Speed: 117.8 blocks/s
+SyncResult: {"summary":{"lastScannedHeight":4134250,"treeSize":0,"unspentNotesCount":0,"totalBalanceZatoshis":0,"spendableBalanceZatoshis":0},"blocksFetched":256,"tipHeight":4720872,"treeRootHex":"ae2935f1dfd8a24aed7c70df7de3a668eb7a49b1319880dde2bbd9031ae5d82f","treeStateMatched":true,"totalRequests":6,"elapsedMs":2174,"blocksPerSecond":117.8,"checkpointResults":[],"pendingFetches":0,"failedFetches":0}
+Summary: lastScannedHeight=4134250, total=0, spendable=0, treeSize=0
+Wallet Ironwood root @ 4134250: ae2935f1dfd8a24aed7c70df7de3a668eb7a49b1319880dde2bbd9031ae5d82f
+Remote GetTreeState root @ 4134250: ae2935f1dfd8a24aed7c70df7de3a668eb7a49b1319880dde2bbd9031ae5d82f
+PASS: live testnet pre-Ironwood cold-start parity confirmed
