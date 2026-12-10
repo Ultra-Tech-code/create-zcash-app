@@ -159,3 +159,5 @@ bf5497c7f505067baa91bcb30c14e49a2b81326c602cd93f00eeb06e53068e19  trial_full_lwd
 50c4e5e3830942ff71823f771c9f1a45a45d1d0d637dc54df377f6d17348a1f0  verify_alpha7_prep.log  |  bash scripts/verify.sh
 d7df0c8fd498325f43832bf9b84b3a73f66278aac8be0714db157a56ed5740d5  verify_wallet_migration_plan.log  |  bash scripts/verify.sh
 24a7f7758f0ce5c810681f5388cbcc5aca0070ec3dcfafce12879e48ac43271d  verify_wallet_phase1.log  |  bash scripts/verify.sh
+235f7e3a63e12bd95db02b5b550838b01684c8ced66a968007bbe35c08b948d2  trial_lightwalletd_alpha8_p2.log  |  bash scripts/trial_lwd063.sh lightwalletd 2>&1 | tee packages/core/tests/logs/trial_lightwalletd_alpha8_p2.log
+4d1b18c71de4c9f9b903a02a0c7dc5e59188316db581af3247f5742b629715e7  verify_wallet_phase2.log  |  bash scripts/verify.sh
