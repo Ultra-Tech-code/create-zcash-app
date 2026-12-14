@@ -32,6 +32,7 @@ schemerz = "0.3"
 schemerz-rusqlite = "0.371"
 uuid = "1.1"
 prost = "0.14"
+time = "0.3"
 
 [dev-dependencies]
 zcash_transparent = "0.11.0"

@@ -169,3 +169,10 @@ fb6357460ddaefd31fda02502cdbed7fc71c267e825607a008afdfecd89825d8  live_mainnet_c
 37c88ffb851500afd82f30fd357ee7ee2369d20786abf3d730e6570363dc0530  recipe_checkout_alpha8_p2c.log  |  node examples/checkout/checkout.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_alpha8_p2c.log
 45d72fe932ae320651ecd772081babbeda818ec16e03c5f30348eecdb696a977  recipe_checkout_reorg_alpha8_p2c.log  |  node scripts/checkout_reorg_live.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_reorg_alpha8_p2c.log
 f68ed2f74ac5d9f6f61aa8f6116d253068c68d8bce5e8669a42831501658dc74  verify_wallet_phase2c.log  |  bash scripts/verify.sh
+bae3789570a7b03aa777f91ab2a5fb481147b9d1a496ccf92657359b12cf5a51  trial_lightwalletd_alpha8_p3.log  |  bash scripts/trial_lwd063.sh lightwalletd 2>&1 | tee packages/core/tests/logs/trial_lightwalletd_alpha8_p3.log
+cd8dbb935ee530a42fe75fd3c46c505ea098a40b9ec0dc37530d9145e68c0256  trial_zaino_alpha8_p3.log  |  bash scripts/trial_zebra730.sh zaino 2>&1 | tee packages/core/tests/logs/trial_zaino_alpha8_p3.log
+744fad3b994e9dc6c76a124708d0e797ab6c1917909d471010203e8e0e86ceb4  trial_full_alpha8_p3.log  |  bash scripts/trial_lwd063.sh full 2>&1 | tee packages/core/tests/logs/trial_full_alpha8_p3.log
+e1a5701a12d9220a44ec97d5846e4f0ca109acda4ed76432bce7685445557ca5  live_testnet_coldstart_funded_p3.log  |  node --input-type=module -e '<funded testnet wallet cold start 4542200..4542300 on https://testnet.zec.rocks:443>' 2>&1 | tee packages/core/tests/logs/live_testnet_coldstart_funded_p3.log
+2c92b3f3696dad7ad1cb6700e430f7ed57434690bdc1942dd221b15fc20c3ee3  recipe_checkout_alpha8_p3.log  |  node examples/checkout/checkout.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_alpha8_p3.log
+621b62416d7801b7634b8aec12d51f0adb8070d5d6dd3901f14fe509dd21165f  recipe_checkout_reorg_alpha8_p3.log  |  node scripts/checkout_reorg_live.mjs 2>&1 | tee packages/core/tests/logs/recipe_checkout_reorg_alpha8_p3.log
+858c11e622c2905ad58fbd9b7fcacf3e42b81eca6deb01c212c073ea348a6e1a  verify_wallet_phase3.log  |  bash scripts/verify.sh 2>&1 | tee /tmp/verify_wallet_phase3.log  (moved to packages/core/tests/logs/verify_wallet_phase3.log)

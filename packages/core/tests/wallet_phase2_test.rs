@@ -743,14 +743,19 @@ fn test_phase2_spending_account_reservation_shim_path() {
         .expect("excluded while broadcast")
         .is_empty());
 
-    let state: String = conn
+    let (mined_height, lock_expiry): (Option<i64>, Option<i64>) = conn
         .query_row(
-            "SELECT state FROM ext_pending_spends WHERE txid = ?1",
+            "SELECT st.mined_height, rn.lock_expiry_height
+             FROM ironwood_received_note_spends sp
+             JOIN transactions st ON st.id_tx = sp.transaction_id
+             JOIN ironwood_received_notes rn ON rn.id = sp.ironwood_received_note_id
+             WHERE st.txid = ?1",
             rusqlite::params![&final_txid[..]],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )
-        .expect("query ext_pending_spends");
-    assert_eq!(state, "broadcast");
+        .expect("query ironwood_received_note_spends");
+    assert_eq!(mined_height, None);
+    assert_eq!(lock_expiry, None);
 }
 
 #[test]
