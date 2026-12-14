@@ -140,7 +140,7 @@ async function main() {
   console.log('Simulating chain reset (conflicting block 2 from wiped/restarted chain)...');
 
   // Construct a valid protobuf CompactBlock at height 2 with different block hash (0xff...)
-  // Scanner::scan_block_batch asserts that first_scanned_height matches first_scanned_hash
+  // WalletHandle::scan_blocks rejects a block whose hash conflicts with the stored chain history
   const conflictingRawBlock = Buffer.concat([
     Buffer.from([0x10, 0x02]), // field 2: height = 2
     Buffer.from([0x1a, 0x20]), Buffer.alloc(32, 0xff), // field 3: hash = 32 bytes 0xff
