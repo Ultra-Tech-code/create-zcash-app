@@ -9,7 +9,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::consensus::get_nu6_3_activation_height;
-use crate::scanner::ScanResult;
 use crate::wallet_store::{ext_metadata_keys, WalletStore};
 use crate::DynamicNetwork;
 use incrementalmerkletree::frontier::{CommitmentTree, Frontier};
@@ -49,6 +48,19 @@ use zcash_protocol::consensus::BlockHeight;
 use zcash_protocol::memo::MemoBytes;
 use zcash_protocol::value::Zatoshis;
 use zcash_protocol::{PoolType, ShieldedPool};
+
+/// Result of scanning a batch of compact blocks through `WalletHandle`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScanResult {
+    Synced {
+        last_scanned_height: u32,
+        notes_detected: usize,
+    },
+    NeedAncestorHashes {
+        from_height: u32,
+        count: u32,
+    },
+}
 
 static GLOBAL_PROVING_KEY: OnceLock<ProvingKey> = OnceLock::new();
 
@@ -1079,7 +1091,7 @@ impl Task for BuildTransactionTask {
         let mut res_id = [0u8; 32];
         res_id.copy_from_slice(&self.req.reservation_id);
 
-        let recipient = crate::spendable::parse_recipient_address(&self.req.recipient_address)
+        let recipient = crate::transaction::parse_recipient_address(&self.req.recipient_address)
             .ok_or_else(|| Error::new(Status::InvalidArg, format!("Invalid recipient address: {}", self.req.recipient_address)))?;
         let recipient_zaddr = ZcashAddress::try_from_encoded(&self.req.recipient_address).map_err(|e| {
             Error::new(
@@ -2245,9 +2257,8 @@ impl WalletHandle {
         self.mark_broadcast_internal(&txid, Some(&reservation_id))
     }
 
-    /// Refreshes the heartbeat timestamp of an active in-flight reservation to prevent stale timeout.
-    // Upstream OutputLockStore has no wall-clock heartbeat_at column; active locks owned by
-    // reservation_id are extended idempotently to chain_tip + 4 blocks, returning 0 if expired/absent.
+    /// Extends the active OutputLockStore lock owned by reservationId to chain_tip + 4 blocks
+    /// (there is no wall-clock heartbeat); returns the number of locks held or 0 if absent/expired.
     #[napi]
     pub fn refresh_heartbeat(&self, reservation_id: Buffer) -> Result<u32> {
         if reservation_id.len() != 32 {

@@ -747,13 +747,7 @@ mod tests {
 
 pub mod consensus;
 pub mod decrypted_tx;
-pub mod pending_spends;
-pub mod scanner;
-pub mod schema;
-pub mod shard_store;
-pub mod spendable;
 pub mod transaction;
-pub mod wallet_db;
 pub mod wallet_handle;
 pub mod wallet_store;
 
@@ -767,31 +761,15 @@ pub use decrypted_tx::{
     DecodedActionCounts, DecodedAnchors, DecodedTransactionResult, DecryptedActionIncoming,
     DecryptedActionOutgoing, DecryptedMemo, DecryptedTransactionResult,
 };
-pub use pending_spends::PendingSpendsManager;
-pub use scanner::{
-    ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx, ScanResult, Scanner,
-    WalletError,
-};
-#[doc(hidden)]
-pub use scanner::{INJECT_BATCH_SLEEP_MS, INJECT_FAULT_BEFORE_CHECKPOINT};
-pub use schema::{initialize_schema, metadata_keys, CURRENT_SCHEMA_VERSION};
-pub use shard_store::{
-    IronwoodShardTree, ShardStoreError, SqliteShardStore, IRONWOOD_SHARD_HEIGHT,
-    IRONWOOD_TREE_DEPTH,
-};
-pub use spendable::{
-    parse_recipient_address, query_spendable_notes, query_spendable_notes_with_tree, SpendableNote,
-};
 pub use transaction::{
     build_and_prove_v6_ironwood_tx, choose_recommended_anchor_height, compute_zip317_fee,
-    BuiltTransaction, OutputSpec, OvkPolicy, SpendInput, TransactionBuildError,
-    TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
+    parse_recipient_address, BuiltTransaction, OutputSpec, OvkPolicy, SpendInput,
+    TransactionBuildError, TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
 };
-pub use wallet_db::{WalletDb, WalletDbError};
 pub use wallet_handle::{
     decode_ironwood_frontier_root, ironwood_empty_tree_root, JsBuildTransactionRequest,
-    JsBuiltTransaction, JsScanResult, JsSpendableNote, JsTreeFrontierInitResult, WalletHandle,
-    WalletSummary,
+    JsBuiltTransaction, JsScanResult, JsSpendableNote, JsTreeFrontierInitResult, ScanResult,
+    WalletHandle, WalletSummary,
 };
 #[doc(hidden)]
 pub use wallet_handle::INJECT_FAULT_IN_EXT_SCAN;
