@@ -1,0 +1,11 @@
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Cold start detected for birthday 4542200 with empty tree. Initializing starting frontier at height 4542199...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting tree frontier initialized at height 4542199: size 758992, root 89d7e4b0ed7d60fa46124d5335e09f6b2e0a4a5e7684fac5a9f9807da3e9d71c (already_init: false)
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting sync from height 4542200 to target 4542300 (tip: 4744992, batch size: 250, throttle: 25ms)...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Height: 4542300/4542300 (100.0%) | Req: 5 | Speed: 130.3 blocks/s
+=== TESTNET COLD-START FUNDED CHECK ===
+Endpoint: https://testnet.zec.rocks:443 birthday: 4542200 endHeight: 4542300
+Summary: {"lastScannedHeight":4542300,"treeSize":759066,"unspentNotesCount":1,"totalBalanceZatoshis":8990000,"spendableBalanceZatoshis":8990000}
+SpendableNotesCount: 1 TotalSpendableZat: 8990000
+WalletRoot @ 4542300 : 9d02c6d868ab13833a65d72df9dbd88d4585abe3b1ce333220d3d8a292823213
+RemoteRoot @ 4542300 : 9d02c6d868ab13833a65d72df9dbd88d4585abe3b1ce333220d3d8a292823213
+RootMatch: true
