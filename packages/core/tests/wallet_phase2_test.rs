@@ -10,9 +10,13 @@ use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 
 static FAULT_SERIALIZE: Mutex<()> = Mutex::new(());
+use incrementalmerkletree::frontier::CommitmentTree;
+use orchard::tree::MerkleHashOrchard;
+use zcash_client_backend::proto::compact_formats::{
+    ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx,
+};
 use zcash_core::{
-    regtest_params, ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx, DynamicNetwork,
-    ScanResult, Scanner, WalletDb, WalletHandle, INJECT_FAULT_IN_EXT_SCAN,
+    regtest_params, DynamicNetwork, ScanResult, WalletHandle, INJECT_FAULT_IN_EXT_SCAN,
 };
 use zcash_note_encryption::Domain;
 
@@ -138,6 +142,24 @@ fn encode_blocks(blocks: &[CompactBlock]) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// Independent reference computation of the Ironwood tree root over the Ironwood actions
+/// in `blocks` (replaces the removed legacy `SqliteShardStore` comparison).
+fn compute_expected_ironwood_root(blocks: &[CompactBlock]) -> [u8; 32] {
+    let mut tree: CommitmentTree<MerkleHashOrchard, 32> = CommitmentTree::empty();
+    for block in blocks {
+        for tx in &block.vtx {
+            for act in &tx.ironwood_actions {
+                let cmx_arr: [u8; 32] = act.cmx.as_slice().try_into().expect("32-byte cmx");
+                let node = MerkleHashOrchard::from_bytes(&cmx_arr)
+                    .into_option()
+                    .expect("valid cmx");
+                tree.append(node).expect("append to tree");
+            }
+        }
+    }
+    orchard::Anchor::from(tree.root()).to_bytes()
+}
+
 fn test_ufvk_and_fvk() -> (String, FullViewingKey) {
     let phrase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let acct =
@@ -150,14 +172,13 @@ fn test_ufvk_and_fvk() -> (String, FullViewingKey) {
 }
 
 #[test]
-fn test_phase2_scan_parity_with_legacy_scanner() {
+fn test_phase2_scan_parity_with_reference_tree() {
     let (ufvk_str, fvk) = test_ufvk_and_fvk();
-    let network = DynamicNetwork::Regtest(regtest_params());
     let temp = tempfile::tempdir().expect("tempdir");
 
     let (act1, _cmx1, nf1) = create_encrypted_action_v3(&fvk, Scope::External, 750_000, 1);
-    let (act2, _cmx2, _nf2) = create_encrypted_action_v3(&fvk, Scope::Internal, 250_000, 2);
-    let (act3, _cmx3, _nf3) = create_encrypted_action_v3(&fvk, Scope::External, 400_000, 3);
+    let (act2, _cmx2, nf2) = create_encrypted_action_v3(&fvk, Scope::Internal, 250_000, 2);
+    let (act3, _cmx3, nf3) = create_encrypted_action_v3(&fvk, Scope::External, 400_000, 3);
     let spend1 = create_spend_action_v3(nf1, 4);
 
     let b2 = make_block(
@@ -170,6 +191,7 @@ fn test_phase2_scan_parity_with_legacy_scanner() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act1, act2],
+            ..Default::default()
         }],
         2,
     );
@@ -183,6 +205,7 @@ fn test_phase2_scan_parity_with_legacy_scanner() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act3],
+            ..Default::default()
         }],
         3,
     );
@@ -196,6 +219,7 @@ fn test_phase2_scan_parity_with_legacy_scanner() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![spend1],
+            ..Default::default()
         }],
         4,
     );
@@ -203,38 +227,7 @@ fn test_phase2_scan_parity_with_legacy_scanner() {
     let blocks = vec![b2, b3, b4];
     let raw_blocks = encode_blocks(&blocks);
 
-    // Legacy custom layer
-    let legacy_path = temp.path().join("legacy.db");
-    let mut legacy_db =
-        WalletDb::open_or_create(&legacy_path, "regtest", &ufvk_str, None).expect("open legacy");
-    let legacy_scan =
-        Scanner::scan_block_batch(legacy_db.conn_mut(), "acct0", &fvk, &network, &blocks)
-            .expect("legacy scan");
-    let legacy_height: u32 = legacy_db
-        .conn()
-        .query_row(
-            "SELECT COALESCE(MAX(height), 0) FROM scanned_blocks",
-            [],
-            |r| r.get(0),
-        )
-        .expect("legacy height");
-    let (legacy_total, legacy_unspent_count): (i64, u32) = legacy_db
-        .conn()
-        .query_row(
-            "SELECT COALESCE(SUM(value_zatoshis), 0), COUNT(*) FROM received_notes WHERE spent_in_txid IS NULL",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .expect("legacy balance");
-    let legacy_store = zcash_core::SqliteShardStore::new(legacy_db.conn(), "ironwood_tree");
-    let legacy_tree = zcash_core::IronwoodShardTree::new(legacy_store, 100);
-    let legacy_root = legacy_tree
-        .root_at_checkpoint_depth(Some(0))
-        .expect("legacy root query")
-        .expect("legacy root")
-        .to_bytes();
-    let legacy_notes =
-        zcash_core::query_spendable_notes(legacy_db.conn(), 4, 1).expect("legacy spendable");
+    let expected_root = compute_expected_ironwood_root(&blocks);
 
     // Phase 2 WalletHandle on zcash_client_sqlite
     let new_path = temp.path().join("phase2.db");
@@ -255,57 +248,46 @@ fn test_phase2_scan_parity_with_legacy_scanner() {
         .query_spendable_notes(4, 1)
         .expect("phase2 spendable");
 
-    match (legacy_scan, new_scan) {
-        (
-            ScanResult::Synced {
-                last_scanned_height: lh,
-                notes_detected: ln,
-            },
-            zcash_core::ScanResult::Synced {
-                last_scanned_height: nh,
-                notes_detected: nn,
-            },
-        ) => {
-            assert_eq!(lh, 4);
+    match new_scan {
+        ScanResult::Synced {
+            last_scanned_height: nh,
+            notes_detected: nn,
+        } => {
             assert_eq!(nh, 4);
-            assert_eq!(ln, 3);
             assert_eq!(nn, 3);
         }
         other => panic!("unexpected scan results: {:?}", other),
     }
 
-    assert_eq!(new_summary.last_scanned_height, legacy_height);
-    assert_eq!(new_summary.total_balance_zatoshis, legacy_total);
+    assert_eq!(new_summary.last_scanned_height, 4);
     assert_eq!(new_summary.total_balance_zatoshis, 650_000);
-    assert_eq!(new_summary.spendable_balance_zatoshis, legacy_total);
-    assert_eq!(new_summary.unspent_notes_count, legacy_unspent_count);
+    assert_eq!(new_summary.spendable_balance_zatoshis, 650_000);
     assert_eq!(new_summary.unspent_notes_count, 2);
     assert_eq!(new_summary.tree_size, 4);
 
     assert_eq!(
         new_root.as_deref(),
-        Some(legacy_root.as_slice()),
-        "Ironwood root must match legacy ShardStore bit-for-bit"
+        Some(expected_root.as_slice()),
+        "Ironwood root must match the independently computed ShardTree root"
     );
 
-    assert_eq!(new_notes.len(), legacy_notes.len());
-    let mut legacy_vals: Vec<(i64, u32, String)> = legacy_notes
-        .iter()
-        .map(|n| (n.value_zatoshis as i64, n.height, hex::encode(n.nullifier)))
-        .collect();
+    assert_eq!(new_notes.len(), 2);
     let mut new_vals: Vec<(i64, u32, String)> = new_notes
         .iter()
         .map(|n| (n.value_zatoshis, n.height, n.nullifier.clone()))
         .collect();
-    legacy_vals.sort();
     new_vals.sort();
-    assert_eq!(new_vals, legacy_vals);
+    let mut expected_vals = vec![
+        (250_000i64, 2u32, hex::encode(nf2)),
+        (400_000i64, 3u32, hex::encode(nf3)),
+    ];
+    expected_vals.sort();
+    assert_eq!(new_vals, expected_vals);
 }
 
 #[test]
 fn test_phase2_truncate_to_height_reorg_parity() {
     let (ufvk_str, fvk) = test_ufvk_and_fvk();
-    let network = DynamicNetwork::Regtest(regtest_params());
     let temp = tempfile::tempdir().expect("tempdir");
 
     let (act1, _, _) = create_encrypted_action_v3(&fvk, Scope::External, 500_000, 10);
@@ -322,6 +304,7 @@ fn test_phase2_truncate_to_height_reorg_parity() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act1],
+            ..Default::default()
         }],
         1,
     );
@@ -335,6 +318,7 @@ fn test_phase2_truncate_to_height_reorg_parity() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act_empty_or_stranger],
+            ..Default::default()
         }],
         2,
     );
@@ -348,46 +332,13 @@ fn test_phase2_truncate_to_height_reorg_parity() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act2],
+            ..Default::default()
         }],
         3,
     );
     let raw_blocks = encode_blocks(&[b2.clone(), b3.clone(), b4.clone()]);
 
-    // Legacy
-    let legacy_path = temp.path().join("legacy_reorg.db");
-    let mut legacy_db =
-        WalletDb::open_or_create(&legacy_path, "regtest", &ufvk_str, None).expect("open legacy");
-    Scanner::scan_block_batch(legacy_db.conn_mut(), "acct0", &fvk, &network, &[b2, b3, b4])
-        .expect("legacy scan");
-    let legacy_common = Scanner::resolve_reorg(
-        legacy_db.conn_mut(),
-        4,
-        &[[0x99u8; 32], [0x33u8; 32], [0x22u8; 32]],
-    )
-    .expect("legacy reorg");
-    let legacy_post_height: u32 = legacy_db
-        .conn()
-        .query_row(
-            "SELECT COALESCE(MAX(height), 0) FROM scanned_blocks",
-            [],
-            |r| r.get(0),
-        )
-        .expect("legacy height");
-    let (legacy_post_total, legacy_post_count): (i64, u32) = legacy_db
-        .conn()
-        .query_row(
-            "SELECT COALESCE(SUM(value_zatoshis), 0), COUNT(*) FROM received_notes WHERE spent_in_txid IS NULL",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .expect("legacy post balance");
-    let legacy_store = zcash_core::SqliteShardStore::new(legacy_db.conn(), "ironwood_tree");
-    let legacy_tree = zcash_core::IronwoodShardTree::new(legacy_store, 100);
-    let legacy_post_root = legacy_tree
-        .root_at_checkpoint_depth(Some(0))
-        .expect("legacy root query")
-        .expect("legacy root")
-        .to_bytes();
+    let expected_post_root = compute_expected_ironwood_root(&[b2.clone(), b3.clone()]);
 
     // Phase 2
     let new_path = temp.path().join("phase2_reorg.db");
@@ -438,20 +389,13 @@ fn test_phase2_truncate_to_height_reorg_parity() {
     let new_post_summary = handle.get_wallet_summary().expect("phase2 summary");
     let new_post_root = handle.get_tree_root(None).expect("phase2 root");
 
-    assert_eq!(legacy_common, 3);
-    assert_eq!(new_common, legacy_common);
-    assert_eq!(new_post_summary.last_scanned_height, legacy_post_height);
-    assert_eq!(
-        new_post_summary.spendable_balance_zatoshis,
-        legacy_post_total
-    );
+    assert_eq!(new_common, 3);
+    assert_eq!(new_post_summary.last_scanned_height, 3);
     assert_eq!(new_post_summary.spendable_balance_zatoshis, 500_000);
     // Upstream `truncate_to_height` un-mines `transactions.mined_height = NULL` while retaining
     // `ironwood_received_notes` in `pending_spendability` (unlike legacy DELETE FROM received_notes),
     // so `spendable_balance_zatoshis` and `query_spendable_notes` match (500_000, 1 note) while
     // `total_balance_zatoshis` reflects the unmined 900_000 note (1_400_000 total).
-    assert_eq!(legacy_post_total, 500_000);
-    assert_eq!(legacy_post_count, 1);
     assert_eq!(new_post_summary.total_balance_zatoshis, 1_400_000);
     assert_eq!(
         handle
@@ -460,7 +404,7 @@ fn test_phase2_truncate_to_height_reorg_parity() {
             .len(),
         1
     );
-    assert_eq!(new_post_root.as_deref(), Some(legacy_post_root.as_slice()));
+    assert_eq!(new_post_root.as_deref(), Some(expected_post_root.as_slice()));
     assert!(
         handle
             .get_wallet_transactions(Some(10), Some(0))
@@ -498,6 +442,7 @@ fn test_phase2_extension_transaction_rollback_on_failure() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act],
+            ..Default::default()
         }],
         1,
     );
@@ -600,6 +545,7 @@ fn test_phase2_view_only_account_scan_summary_and_notes() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act],
+            ..Default::default()
         }],
         1,
     );
@@ -670,6 +616,7 @@ fn test_phase2_spending_account_reservation_shim_path() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act],
+            ..Default::default()
         }],
         1,
     );
@@ -832,6 +779,7 @@ fn test_phase2_birthday_checkpoint_cold_start_and_subsequent_scan() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act],
+            ..Default::default()
         }],
         fixture.tree_size + 1,
     );
@@ -866,8 +814,15 @@ fn test_phase2_legacy_alpha_db_rejected_without_modification() {
     let legacy_path = temp.path().join("legacy_alpha.db");
 
     {
-        let _legacy = WalletDb::open_or_create(&legacy_path, "regtest", &ufvk_str, None)
-            .expect("create legacy db");
+        let conn = rusqlite::Connection::open(&legacy_path).expect("open legacy");
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT);
+             CREATE TABLE wallet_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO wallet_metadata (key, value) VALUES ('schema_version', '3');
+             CREATE TABLE scanned_blocks (height INTEGER PRIMARY KEY, hash BLOB, time INTEGER);
+             CREATE TABLE received_notes (id INTEGER PRIMARY KEY, value_zatoshis INTEGER);",
+        )
+        .expect("create legacy schema");
     }
     let bytes_before = fs::read(&legacy_path).expect("read legacy db before");
 
@@ -894,4 +849,54 @@ fn test_phase2_legacy_alpha_db_rejected_without_modification() {
         bytes_before, bytes_after,
         "legacy DB bytes must not be modified on rejection"
     );
+}
+
+#[test]
+fn test_phase2_chain_identity_reset_detected() {
+    let (ufvk_str, _fvk) = test_ufvk_and_fvk();
+    let temp = tempfile::tempdir().expect("tempdir");
+    let db_path = temp.path().join("chain_reset.db");
+
+    let _serial = FAULT_SERIALIZE.lock().unwrap_or_else(|e| e.into_inner());
+    let handle = WalletHandle::open(
+        db_path.to_string_lossy().to_string(),
+        "regtest".to_string(),
+        ufvk_str.clone(),
+        Some("acct0".to_string()),
+        None,
+        None,
+    )
+    .expect("open");
+
+    let b2_a = make_block(2, block_hash(0x0A), block_hash(0x01), vec![], 0);
+    handle
+        .scan_blocks_sync(encode_blocks(&[b2_a]))
+        .expect("scan chain A");
+
+    // Reopen and present a different hash at the same first scanned height (chain reset / wipe).
+    drop(handle);
+    let reopened = WalletHandle::open(
+        db_path.to_string_lossy().to_string(),
+        "regtest".to_string(),
+        ufvk_str,
+        Some("acct0".to_string()),
+        None,
+        None,
+    )
+    .expect("reopen");
+    let b2_b = make_block(2, block_hash(0x0B), block_hash(0x01), vec![], 0);
+    let err = reopened
+        .scan_blocks_sync(encode_blocks(&[b2_b]))
+        .expect_err("conflicting first-scanned block must be rejected");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("Chain identity reset at height 2"),
+        "unexpected error: {msg}"
+    );
+    assert!(msg.contains(&hex::encode(block_hash(0x0A))), "unexpected error: {msg}");
+    assert!(msg.contains(&hex::encode(block_hash(0x0B))), "unexpected error: {msg}");
+
+    // Wallet state stays intact on the original chain.
+    let summary = reopened.get_wallet_summary().expect("summary");
+    assert_eq!(summary.last_scanned_height, 2);
 }
