@@ -2535,7 +2535,6 @@ dependencies = [
  "serde",
  "serde_json",
  "shardtree",
- "subtle",
  "tempfile",
  "thiserror",
  "time",

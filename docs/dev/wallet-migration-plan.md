@@ -420,6 +420,59 @@ examples/checkout/checkout.test.mjs (10 tests)
   - `packages/core/tests/wallet_db_test.rs:258,301,478` (`received_notes` unique constraint & custom v1->v2->v3 schema migrations -> replace with `WalletMigrator` + `ext_*` external migration tests + legacy alpha DB detection test)
   - `packages/core/tests/scanner_test.rs`, `spendable_test.rs`, `pending_spends_test.rs`, `reorg_test.rs`, `full_suite_test.rs` -> replace module-level whitebox SQL tests with equivalent tests exercising our N-API / `WalletHandle` + `zcash_client_sqlite` integration layer (`scan_blocks`, `truncate_to_height`, `OutputLockStore`, `store_transactions_to_be_sent`, crash atomicity, real regtest block fixtures).
 
+#### 7.2.1 Phase 4 retirement record (implemented)
+
+Deleted modules: `schema.rs`, `wallet_db.rs`, `scanner.rs`, `shard_store.rs`, `spendable.rs`, `pending_spends.rs`. `ScanResult` moved to `wallet_handle.rs`; `parse_recipient_address` moved to `transaction.rs`. The legacy `regtest-nu7` metadata normalization (`wallet_db.rs:104`) was removed with `wallet_db.rs`.
+
+Retired test files: `scanner_test.rs`, `spendable_test.rs`, `pending_spends_test.rs`, `reorg_test.rs`, `full_suite_test.rs`. Retired tests inside kept files: `shard_store_test.rs::{test_shard_store_matches_memory_shard_store_roundtrip, test_p1_vs_p2_anchor_comparison}` and `wallet_db_test.rs::{test_notes_unique_txid_action_constraint, test_schema_v1_to_v2_migration_in_place_preserves_reservations, test_schema_v2_to_v3_migration_in_place, test_legacy_regtest_nu7_metadata_migration}`.
+
+Adapted (kept) tests: `wallet_db_test.rs::{test_schema_initialization_and_permissions, test_metadata_binding_and_mismatch}` now use `WalletStore` / `ext_metadata_keys`; `wallet_phase2_test.rs::test_phase2_scan_parity_with_legacy_scanner` is renamed `test_phase2_scan_parity_with_reference_tree` and compares against an independent `CommitmentTree` root; `wallet_phase2_test.rs` reorg parity uses the same reference root; the legacy alpha DB fixtures now use raw SQL; `wallet_handle_test.rs`, `wallet_phase2_test.rs`, `wallet_phase3_locking_test.rs` use `zcash_client_backend::proto::compact_formats` types.
+
+New replacement test: `wallet_phase2_test.rs::test_phase2_chain_identity_reset_detected` (covers the retired chain-reset mismatch tests).
+
+| Retired test | Now covered by |
+|---|---|
+| `scanner_test::test_scanner_rejects_missing_metadata` | `wallet_phase2_test::test_phase2_scan_parity_with_reference_tree` (upstream `scan_cached_blocks` validation) |
+| `scanner_test::test_scanner_rejects_malformed_action` | `wallet_phase2_test::test_phase2_scan_parity_with_reference_tree` |
+| `scanner_test::test_scanner_detects_tree_size_gap` | `cold_start_test::test_cold_start_rejects_empty_frontier_post_activation_and_sapling_orchard_mismatch` |
+| `scanner_test::test_scanner_dual_scope_and_positions_and_spend_detection` | `wallet_phase2_test::test_phase2_scan_parity_with_reference_tree` |
+| `scanner_test::test_synthetic_chain_benchmark_and_concurrent_send_safety` | `wallet_phase3_locking_test::test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity`, `test_phase3_second_reserve_on_locked_note_fails` |
+| `spendable_test::test_spendable_notes_confirmation_boundaries_and_anchor_filtering` | `wallet_handle_test::test_wallet_handle_lifecycle_and_async_scan`, `wallet_phase2_test::test_phase2_view_only_account_scan_summary_and_notes` |
+| `spendable_test::test_builder_integration_with_spendable_notes` | `transaction_test.rs` builder suite (14 tests), `wallet_phase3_locking_test::test_phase3_race_tx_a_lapsed_lock_tx_b_wins_broadcast` |
+| `spendable_test::test_builder_note_query_rejects_spent_above_anchor_and_unwitnessed_notes` | `wallet_phase3_locking_test::test_phase3_broadcast_then_reorg_spend_block_stays_unspendable_until_expiry` |
+| `spendable_test::test_reorg_orphaned_reservation_blocks_spending_before_relink` | `wallet_phase3_locking_test::test_phase3_broadcast_then_reorg_spend_block_stays_unspendable_until_expiry` |
+| `pending_spends_test::test_reserve_notes_and_state_transitions` | `wallet_phase3_locking_test::test_phase3_second_reserve_on_locked_note_fails`, `test_phase3_race_tx_a_lapsed_lock_tx_b_wins_broadcast` |
+| `pending_spends_test::test_slow_proving_heartbeat_refresh_preserves_reservation` | `wallet_phase3_locking_test::test_phase3_crash_recovery_drop_handle_reopen_respects_horizon`, `test_phase3_lock_lapses_after_horizon_and_another_owner_reserves` |
+| `pending_spends_test::test_stale_reservation_and_expired_tx_cleanup` | `wallet_phase3_locking_test::test_phase3_lock_lapses_after_horizon_and_another_owner_reserves` |
+| `reorg_test::test_chain_identity_reset_error` | `wallet_phase2_test::test_phase2_chain_identity_reset_detected` (new) |
+| `reorg_test::test_reorg_detection_and_resolution_walkback` | `wallet_phase2_test::test_phase2_truncate_to_height_reorg_parity` |
+| `reorg_test::test_reorg_preserves_in_flight_reservation_on_valid_note` | `wallet_phase3_locking_test::test_phase3_broadcast_then_reorg_spend_block_stays_unspendable_until_expiry` |
+| `full_suite::test_ironwood_isolation_rejects_orchard_v2_notes` | `wallet_phase2_test::test_phase2_scan_parity_with_reference_tree` |
+| `full_suite::test_persisted_equals_rescan_bit_for_bit` | `wallet_phase2_test::test_phase2_birthday_checkpoint_cold_start_and_subsequent_scan` |
+| `full_suite::test_sliding_window_prunes_headers_without_deleting_notes` | No replacement: the 100-block `scanned_blocks` window was removed; upstream `blocks` is not pruned |
+| `full_suite::test_atomicity_crash_rollback_on_batch_failure` | `wallet_phase2_test::test_phase2_extension_transaction_rollback_on_failure` |
+| `full_suite::test_real_child_process_sigkill_mid_batch_and_clean_resume` | `wallet_phase3_locking_test::test_phase3_crash_recovery_drop_handle_reopen_respects_horizon` |
+| `full_suite::test_atomicity_fault_injection_between_notes_and_checkpoint` | `wallet_phase2_test::test_phase2_extension_transaction_rollback_on_failure` |
+| `full_suite::test_persisted_vs_rescan_close_reopen_parity` | `wallet_phase2_test::test_phase2_birthday_checkpoint_cold_start_and_subsequent_scan` |
+| `full_suite::test_ironwood_isolation_ignores_orchard_actions_completely` | `wallet_phase2_test::test_phase2_scan_parity_with_reference_tree` |
+| `full_suite::test_decode_real_regtest_compact_block_and_missing_field_rejection` | `wallet_handle_test::test_wallet_handle_lifecycle_and_async_scan`, `cold_start_test::test_cold_start_post_ironwood_testnet_fixture` |
+| `full_suite::test_decode_real_regtest_funding_block_with_ironwood_actions` | `cold_start_test::test_cold_start_post_ironwood_testnet_fixture` |
+| `full_suite::test_restart_fetches_zero_old_blocks` | `wallet_phase2_test::test_phase2_birthday_checkpoint_cold_start_and_subsequent_scan` |
+| `full_suite::test_periodic_root_check_mismatch_and_recovery` | `tree_frontier_init_test::test_tree_frontier_init_size_mismatch_rejection`, `wallet_phase3_locking_test::test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity` |
+| `full_suite::test_ordinary_reorg_resolves_common_ancestor_in_window` | `wallet_phase2_test::test_phase2_truncate_to_height_reorg_parity` |
+| `full_suite::test_chain_reset_first_scanned_hash_mismatch` | `wallet_phase2_test::test_phase2_chain_identity_reset_detected` (new) |
+| `full_suite::test_reorg_depth_exceeded_beyond_100_block_window` | `wallet_phase3_locking_test::test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity` |
+| `full_suite::test_time_bounded_batching_yields_write_lock_under_slow_scan` | `wallet_phase3_locking_test::test_phase3_second_reserve_on_locked_note_fails` |
+| `full_suite::test_reorg_orphaned_note_with_pending_spend_remined_at_new_height` | `wallet_phase3_locking_test::test_phase3_broadcast_then_reorg_spend_block_stays_unspendable_until_expiry` |
+| `full_suite::test_activation_scan_prevents_unseeded_tree_gap` | `cold_start_test::test_cold_start_rejects_empty_frontier_post_activation_and_sapling_orchard_mismatch` |
+| `full_suite::test_time_bounded_batch_interruption_and_clean_resume_parity` | `wallet_phase2_test::test_phase2_birthday_checkpoint_cold_start_and_subsequent_scan`, `wallet_phase3_locking_test::test_phase3_crash_recovery_drop_handle_reopen_respects_horizon` |
+| `shard_store_test::test_shard_store_matches_memory_shard_store_roundtrip` | `wallet_phase2_test::test_phase2_truncate_to_height_reorg_parity` (independent reference tree), `wallet_phase3_locking_test::test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity` |
+| `shard_store_test::test_p1_vs_p2_anchor_comparison` | `wallet_phase2_test::test_phase2_truncate_to_height_reorg_parity`, `wallet_phase3_locking_test::test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity` |
+| `wallet_db_test::test_notes_unique_txid_action_constraint` | No replacement: uniqueness is enforced by the upstream `zcash_client_sqlite 0.23.0` schema; existence/absence checked by `wallet_db_test::test_schema_initialization_and_permissions` |
+| `wallet_db_test::test_schema_v1_to_v2_migration_in_place_preserves_reservations` | `wallet_store::tests::test_wallet_store_fresh_open_and_idempotent_reopen`, `wallet_phase2_test::test_phase2_legacy_alpha_db_rejected_without_modification` |
+| `wallet_db_test::test_schema_v2_to_v3_migration_in_place` | `wallet_store::tests::test_wallet_store_fresh_open_and_idempotent_reopen`, `wallet_store::tests::test_wallet_store_rejects_legacy_alpha_db_without_modifying_file` |
+| `wallet_db_test::test_legacy_regtest_nu7_metadata_migration` | Feature removed; old alpha DBs are rejected: `wallet_store::tests::test_wallet_store_rejects_legacy_alpha_db_without_modifying_file`, `wallet_phase2_test::test_phase2_legacy_alpha_db_rejected_without_modification` |
+
 ### 7.3 New Tests Required for `alpha.8`
 
 1. **Reorg `truncate_to_height` parity**: Live/fixture reorg of received and spent notes asserting root equality against `GetTreeState` and exact `WalletSummary` (`spendableBalanceZatoshis`, `totalBalanceZatoshis`) before and after rescan.
@@ -478,6 +531,19 @@ Measured locally (`rustc 1.99.1`, `release` profile):
 - **Scratch `packages/core`**: Stub `lib.rs` stripped dead code (`16K`), leaving `libzcash_client_sqlite-*.rlib` (`8.7M`).
 - **Explicit caveat**: These numbers are **not like-for-like** (`wallet-sqlite-spike` is a CLI `bin` containing `tokio`/`prost` test harnesses without `napi`, whereas `libzcash_core.dylib` is a stripped `cdylib` without `zcash_client_sqlite` symbols linked). Removing ~`3,145` lines of custom code while pulling in `zcash_client_sqlite` (`schemerz`, `zcash_pool_migration`, `pczt`, `regex`, `sapling` schema migrations) will modestly increase `.node` binary size; exact `.node` delta is `UNKNOWN` until Phase B/C links the real `cdylib`.
 
+#### 8.2.1 Phase 4 measured release addon size (host-only, `aarch64-apple-darwin`)
+
+Both numbers were built on this host with `napi build --platform --release` in `packages/core`. Host-only measurement; other four targets are `untested` here.
+
+```text
+# before (integration branch feat/alpha8-wallet-migration @ 72a5ada, worktree /tmp/p4_before)
+-rwxr-xr-x@ 1 0xblackadam  wheel  10275904 Dec 14 22:14 /tmp/p4_before/packages/core/zcash-core.darwin-arm64.node
+# after (branch feat/wallet-phase4-cleanup)
+-rwxr-xr-x@ 1 0xblackadam  staff  10292480 Dec 14 22:14 packages/core/zcash-core.darwin-arm64.node
+```
+
+Delta: `+16,576` bytes (`10,275,904` -> `10,292,480`, `+0.16%`). `cargo tree --depth 1` lost one direct dependency (`subtle v2.6.1`, unused after the legacy modules were removed).
+
 ### 8.3 WASI Status (`wasm32-wasip1` / `wasm32-wasi`)
 
 Verified in `docs/dev/wallet-spike-followup-report.md` (Part A, `A1`–`A4`):
@@ -496,7 +562,7 @@ Each phase is structured as an independent PR/commit series with clear verificat
 | **Phase 1: Cargo & DB Open Hardening + Alpha Detection** | Bump `rusqlite` `^0.37` (`bundled`), add `zcash_client_sqlite 0.23.0` (+ `pczt`, `transparent-inputs`, `serde`). Add new module `wallet_store.rs` implementing `0700`/`0600` + WAL/FULL/busy_timeout + legacy `alpha.x` detector + `WalletMigrator` with `ext_*` side tables (`ext_wallet_metadata`, `ext_ironwood_note_meta`, `ext_wallet_transactions`, `ext_tx_fetch_queue`), initially **not wired** into `WalletHandle` yet (except `rusqlite 0.37` shared). | All 5 CI native matrix builds pass (`libsqlite3-sys 0.35.0` verified on macOS, Linux, Windows MSVC); unit tests for permissions, PRAGMAs, `ext_*` schema, and `[LEGACY_WALLET_DB]` detection pass; existing tests green. | **Yes** (`alpha.7`-compatible internal dependency & wrapper module prep). | Single PR `git revert`; zero runtime behavior changed in `WalletHandle`. |
 | **Phase 2: Scan, Tree State, Sync & Reorg Cutover** | Switch `WalletHandle::open`, `scanBlocks`, `resolveReorg`, `getWalletSummary`, `getTreeRoot*`, `isTreeEmpty`, `initTreeFrontier`, `reset`, `getNoteByCmx`, `getTouchedTransactions`, and `ext_*` history/fetch methods onto `WalletDb` (`scan_cached_blocks` via `MemBlockSource`, `truncate_to_height`, `WalletCommitmentTrees`, `ExtensionTransaction`). Keep `spendable` + `transaction.rs` reading from `ironwood_received_notes` + `OutputLockStore` adapter (or intermediate lock adapter). | Rust integration suite (`scanBlocks` parity, `truncate_to_height` reorg parity, `ExtensionTransaction` crash rollback) + `packages/sdk` `sync.test.ts` + `sync-tx-fetch.test.ts` + `bash scripts/verify.sh` pass. | **No** (introduces new DB schema -> must ship together with Phase 3/4 as `0.1.0-alpha.8`). | `git revert` PR restores old `scanner.rs` / `shard_store.rs`. |
 | **Phase 3: Locking (`OutputLockStore`) & Spend Pipeline Cutover** | Replace `pending_spends.rs` and `spendable.rs` with `OutputLockStore` (`lock_outputs`, `unlock_output`), `InputSource::select_spendable_notes`, and `WalletWrite::store_transactions_to_be_sent` in `markBroadcastWithReservation` (keeping `buildAndProveTransaction` generating V6 Ironwood txs + caching `SentTransactionInput`, OR migrating proving to `create_pczt_from_proposal` per Open Decision #2). | Updated `packages/sdk/src/send.test.ts` (all 20 scenarios), new Rust S1–S5 reorg/lock/expiry tests (`ViewOnly` vs `Spending`), and live `lightwalletd` / `zaino` / `full` regtest trials pass. | **No** (part of `0.1.0-alpha.8`). | `git revert` PR before `alpha.8` release. |
-| **Phase 4: Delete Legacy Custom Wallet Modules & Cleanup** | Delete obsolete `packages/core/src/{schema,wallet_db,scanner,shard_store,spendable,pending_spends}.rs` (~2,000+ LOC removed; `transaction.rs` kept or trimmed depending on Decision #2) and retired whitebox SQL tests. Remove legacy `regtest-nu7` DB metadata migration code (`wallet_db.rs:104`). | `cargo clippy -- -D warnings`, `bash scripts/verify.sh`, all 3 live regtest suites (`trial_{lightwalletd,zaino,full}_alpha8.log`), checkout reorg recipe, and `docs:check` pass cleanly. | **Yes** (ships together with Phases 2–3 as `0.1.0-alpha.8` breaking schema release). | Pre-release only; once users sync `alpha.8` DBs, downgrading requires deleting `alpha.8` DB. |
+| **Phase 4: Delete Legacy Custom Wallet Modules & Cleanup** (implemented on `feat/wallet-phase4-cleanup`) | Delete obsolete `packages/core/src/{schema,wallet_db,scanner,shard_store,spendable,pending_spends}.rs` (~2,000+ LOC removed; `transaction.rs` kept or trimmed depending on Decision #2) and retired whitebox SQL tests. Remove legacy `regtest-nu7` DB metadata migration code (`wallet_db.rs:104`). | `cargo clippy -- -D warnings`, `bash scripts/verify.sh`, all 3 live regtest suites (`trial_{lightwalletd,zaino,full}_alpha8.log`), checkout reorg recipe, and `docs:check` pass cleanly. | **Yes** (ships together with Phases 2–3 as `0.1.0-alpha.8` breaking schema release). | Pre-release only; once users sync `alpha.8` DBs, downgrading requires deleting `alpha.8` DB. |
 | **Phase 5: Docs, `KNOWN_ISSUES.md` & `0.1.0-alpha.8` Release Prep** | Update `KNOWN_ISSUES.md` (remove/update custom-layer unreviewed note to scope to `ext_*` tables + N-API adapter), update `docs/dev/wallet-layer.md`, add upgrade & stuck-funds recovery notes to `docs/src/guides/troubleshooting.md` and `CHANGELOG.md`, bump versions to `0.1.0-alpha.8`. | `pnpm docs:gen && pnpm docs:check`, `bash scripts/verify.sh` -> `verify_alpha8_migration.log`. | Release PR for `0.1.0-alpha.8`. | Standard release PR revert prior to tag/publish. |
 
 ---

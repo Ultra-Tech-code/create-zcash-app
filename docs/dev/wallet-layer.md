@@ -1,5 +1,7 @@
 # Custom SQLite Wallet Layer Architecture & `zcash_client_sqlite` Assessment
 
+> **Status (alpha.8 Phase 4): historical.** The six custom wallet modules described below (`schema.rs`, `wallet_db.rs`, `scanner.rs`, `shard_store.rs`, `spendable.rs`, `pending_spends.rs`) were deleted in Phase 4. `WalletHandle` now runs on `zcash_client_sqlite 0.23.0` through `wallet_store.rs` (`WalletStore` + `ext_*` tables). This document is kept as the Phase 0 assessment record.
+
 This document answers why `@zcash-app/core` (`packages/core`) uses `zcash_client_backend` + `shardtree` with its own `rusqlite` persistence layer instead of `zcash_client_sqlite`, documents what `zcash_client_sqlite` provides in `0.23.0`, inventories our custom modules and tables, and outlines what a migration or independent security review must cover.
 
 ---

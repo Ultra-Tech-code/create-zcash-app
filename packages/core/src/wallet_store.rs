@@ -562,8 +562,21 @@ impl WalletStore {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::wallet_db::WalletDb as LegacyWalletDb;
     use tempfile::tempdir;
+
+    /// Builds a minimal pre-alpha.8 custom-schema database (legacy `wallet_metadata` with
+    /// `schema_version = 3`) without using any removed legacy module.
+    fn create_legacy_alpha7_db(db_path: &Path) {
+        let conn = Connection::open(db_path).expect("open legacy db");
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT);
+             CREATE TABLE wallet_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO wallet_metadata (key, value) VALUES ('schema_version', '3');
+             CREATE TABLE scanned_blocks (height INTEGER PRIMARY KEY, hash BLOB, time INTEGER);
+             CREATE TABLE received_notes (id INTEGER PRIMARY KEY, value_zatoshis INTEGER);",
+        )
+        .expect("create legacy schema");
+    }
 
     #[test]
     fn test_wallet_store_fresh_open_and_idempotent_reopen() {
@@ -698,10 +711,7 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         let db_path = dir.path().join("legacy_alpha.db");
 
-        {
-            let _legacy = LegacyWalletDb::open_or_create(&db_path, "regtest", "fp_legacy", Some(1))
-                .expect("create legacy db");
-        }
+        create_legacy_alpha7_db(&db_path);
 
         let before_bytes = fs::read(&db_path).expect("read legacy db before");
         assert!(!before_bytes.is_empty());

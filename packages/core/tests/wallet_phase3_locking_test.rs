@@ -9,9 +9,11 @@ use orchard::tree::MerkleHashOrchard;
 use orchard::value::NoteValue;
 use prost::Message;
 use rusqlite::{params, Connection, OptionalExtension};
+use zcash_client_backend::proto::compact_formats::{
+    ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx,
+};
 use zcash_core::{
-    regtest_params, ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx, DynamicNetwork,
-    JsBuildTransactionRequest, ScanResult, WalletHandle,
+    regtest_params, DynamicNetwork, JsBuildTransactionRequest, ScanResult, WalletHandle,
 };
 use zcash_note_encryption::Domain;
 use zcash_primitives::transaction::Transaction;
@@ -217,6 +219,7 @@ fn setup_funded_wallet(
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act1],
+            ..Default::default()
         }],
         1,
     )];
@@ -482,6 +485,7 @@ fn test_phase3_race_tx_a_lapsed_lock_tx_b_wins_broadcast() {
             fee: built_b.fee as u32,
             actions: vec![],
             ironwood_actions: b_actions,
+            ..Default::default()
         }],
         1 + action_count,
     );
@@ -623,6 +627,7 @@ fn test_phase3_broadcast_then_reorg_spend_block_stays_unspendable_until_expiry()
             fee: built.fee as u32,
             actions: vec![],
             ironwood_actions: actions.clone(),
+            ..Default::default()
         }],
         1 + actions.len() as u32,
     );
@@ -768,6 +773,7 @@ fn test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity() {
                 fee: 10_000,
                 actions: vec![],
                 ironwood_actions: vec![act, filler],
+                ..Default::default()
             });
         } else if h % 7 == 0 {
             let filler = create_unrelated_action_v3(1000 + h as u16);
@@ -778,6 +784,7 @@ fn test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity() {
                 fee: 10_000,
                 actions: vec![],
                 ironwood_actions: vec![filler],
+                ..Default::default()
             });
         }
         all_blocks.push(make_block(h, cur.clone(), prev, vtx, tree_size));
@@ -847,6 +854,7 @@ fn test_phase3_multibatch_scan_over_100_blocks_reorg_root_parity() {
                 fee: 10_000,
                 actions: vec![],
                 ironwood_actions: vec![act, filler],
+                ..Default::default()
             });
         }
         fork_blocks.push(make_block(h, cur.clone(), fork_prev, vtx, fork_tree_size));

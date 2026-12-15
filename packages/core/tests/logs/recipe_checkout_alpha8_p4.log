@@ -1,0 +1,46 @@
+========================================================================
+RECIPE 1: SHIELDED CHECKOUT FLOW — NU7 REGTEST END-TO-END
+========================================================================
+Timestamp: 2026-12-14T21:42:31.056Z
+Network:   regtest
+Endpoint:  127.0.0.1:39067
+Zebra RPC: http://127.0.0.1:39232
+------------------------------------------------------------------------
+
+[1/5] Verified node & indexer connection:
+      Block Height:   112
+      Active Branch:  77190ad9
+      Network:        test
+
+[2/5] Initialized Merchant Watch-Only Checkout Authority:
+      Merchant UFVK:  uviewregtest1df3vq7x64yhq7638ym8...
+      Base UA:        uregtest17h4287clmqngsz89gwpzttkgty...
+
+[3/5] Created Order ORD-8821:
+      Diversifier Index: 1
+      Payable UA:        uregtest17h4287clmqngsz89gwpzttkgty0rja66mwmpqst354n2q2qk5q5nlrvt52ezv3w59uwehpekq2qx6y9zyc7jzsw5u4qerf43hc550mctvh00gh5gsuyaacvgh7memgtaafzg3q2cne8hvpm5z7yut2matdxudq9smkfmdte56kqfj8jqy23reh6pwy3yu0h5pm99wryycpfesnegnd5
+      Required Amount:   100000 zatoshis (0.00100000 ZEC)
+      Expected Memo:     "Payment for ORD-8821"
+      Watch-Only Acct:   isWatchOnly=true, hasSpendKey=false
+      Initial Status:    PENDING
+
+[4/5] Customer broadcasts payment transaction:
+      Payer Address:     uregtest1cjtspq0p660zrmhwn8uhzugwpx...
+      Destination:       uregtest17h4287clmqngsz89gwpzttkgty0rja66mwmpqst354n2q2qk5q5nlrvt52ezv3w59uwehpekq2qx6y9zyc7jzsw5u4qerf43hc550mctvh00gh5gsuyaacvgh7memgtaafzg3q2cne8hvpm5z7yut2matdxudq9smkfmdte56kqfj8jqy23reh6pwy3yu0h5pm99wryycpfesnegnd5
+      Amount:            0.00100000 ZEC
+      Broadcast TxID:    72f51072d282de076de11d21cdb43a915f2c790fd94503e7c44d578bb9c01ff4
+      Mining 1 block to confirm transaction...
+      Mined Block Hash:  cec20aafe76057d67eb3cb0f59c8794c2df40497f47a9c60d9832e772ebbe95a
+
+[5/5] Merchant detects incoming payment note:
+      Detected Note TxID: 72f51072d282de076de11d21cdb43a915f2c790fd94503e7c44d578bb9c01ff4
+      Value Received:     100000 zatoshis (0.00100000 ZEC)
+      Overpaid By:        0 zatoshis
+      Block Height:       113
+      Confirmations:      1
+      Payment Address:    uregtest17h4287clmqngsz89gwpzttkgty0rja66mwmpqst354n2q2qk5q5nlrvt52ezv3w59uwehpekq2qx6y9zyc7jzsw5u4qerf43hc550mctvh00gh5gsuyaacvgh7memgtaafzg3q2cne8hvpm5z7yut2matdxudq9smkfmdte56kqfj8jqy23reh6pwy3yu0h5pm99wryycpfesnegnd5
+      Order Status:       PAID ✅
+
+========================================================================
+CHECKOUT RECIPE COMPLETED SUCCESSFULLY
+========================================================================

@@ -168,7 +168,7 @@ Initializes the wallet's commitment tree frontier from lightwalletd GetTreeState
 Verified against lightwalletd v0.6.0 walletrpc/service.proto:L185 (TreeState.ironwoodTree = 7).
 
 Verifies that the parsed frontier tree size equals CompactBlock ironwoodCommitmentTreeSize at height (birthday - 1),
-inserting the starting checkpoint into ShardTree and recorded in scanned_blocks.
+inserting the starting checkpoint into the wallet's commitment trees and recording the birthday height in `blocks`.
 
 ```typescript
 function initWalletTreeFrontier(client: ZcashClient, wallet: WalletHandle, birthday: number): Promise<TreeFrontierInitResult>;

@@ -1,5 +1,28 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+/// Parses a recipient address from either a unified address string or raw 43-byte hex.
+pub fn parse_recipient_address(recipient_str: &str) -> Option<orchard::Address> {
+    use zcash_address::unified::{Container, Encoding};
+
+    if let Ok(raw_bytes) = hex::decode(recipient_str) {
+        if raw_bytes.len() == 43 {
+            let mut arr = [0u8; 43];
+            arr.copy_from_slice(&raw_bytes);
+            return orchard::Address::from_raw_address_bytes(&arr).into_option();
+        }
+    }
+
+    if let Ok((_net, _rev, ua)) = zcash_address::unified::Address::decode(recipient_str) {
+        for receiver in ua.items() {
+            if let zcash_address::unified::Receiver::Orchard(bytes) = receiver {
+                return orchard::Address::from_raw_address_bytes(&bytes).into_option();
+            }
+        }
+    }
+
+    None
+}
+
 use std::cmp::max;
 use std::iter;
 

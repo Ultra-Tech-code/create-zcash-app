@@ -132,17 +132,17 @@ async function main() {
   // Notes found counter explanation
   log('\n--- Notes Found Counter Computation Explanation ---');
   log('How the "Notes found" counter is computed:');
-  log('1. Rust Scanner Core (packages/core/src/scanner.rs):');
+  log('1. Rust Scan Core (packages/core/src/wallet_handle.rs + zcash_client_sqlite):');
   log('   - total_notes_detected initializes to 0 for each scan_blocks() call.');
   log('   - Compact actions are trial-decrypted using Account B IVK.');
   log('   - Upon successful decryption: total_notes_detected += 1; tree.append(Retention::Marked);');
-  log('     and the note is inserted into received_notes.');
+  log('     and the note is inserted into ironwood_received_notes.');
   log('   - scan_blocks() returns ScanResult::Synced { last_scanned_height, notes_detected: total_notes_detected }.');
   log('2. SDK Sync Orchestrator (packages/sdk/src/sync.ts):');
   log('   - onProgress(scanned, target, scanRes.notesDetected) receives the note count for the current chunk.');
   log('   - The runner accumulates these chunk counts to maintain cumulative notes detected in real time.');
   log('3. SQLite Persistence:');
-  log('   - Cumulative notes and spendable balances are persisted in SQLite received_notes.');
+  log('   - Cumulative notes and spendable balances are persisted in SQLite ironwood_received_notes.');
   log('   - Confirmed post-sync via wallet summary and SELECT queries.');
 
   // 3. Launch Native lightwalletd against Local Zebra Node

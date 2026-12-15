@@ -38,7 +38,10 @@ export declare class WalletHandle {
   markBroadcast(txid: Buffer): number
   /** Marks an in-flight reservation as broadcast to the network, re-keying from a reservation_id. */
   markBroadcastWithReservation(txid: Buffer, reservationId: Buffer): number
-  /** Refreshes the heartbeat timestamp of an active in-flight reservation to prevent stale timeout. */
+  /**
+   * Extends the active OutputLockStore lock owned by reservationId to chain_tip + 4 blocks
+   * (there is no wall-clock heartbeat); returns the number of locks held or 0 if absent/expired.
+   */
   refreshHeartbeat(reservationId: Buffer): number
   /** Asynchronously builds, proves, signs, and serializes a V6 Ironwood transaction in a background worker thread. */
   buildAndProveTransaction(req: JsBuildTransactionRequest): Promise<unknown>

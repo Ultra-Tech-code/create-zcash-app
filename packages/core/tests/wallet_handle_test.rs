@@ -4,9 +4,10 @@ use orchard::note::{ExtractedNoteCommitment, Note, NoteVersion, RandomSeed, Rho}
 use orchard::note_encryption::{IronwoodDomain, IronwoodNoteEncryption};
 use orchard::value::NoteValue;
 use prost::Message;
-use zcash_core::{
-    ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx, DynamicNetwork, WalletHandle,
+use zcash_client_backend::proto::compact_formats::{
+    ChainMetadata, CompactBlock, CompactOrchardAction, CompactTx,
 };
+use zcash_core::{DynamicNetwork, ScanResult, WalletHandle};
 use zcash_note_encryption::Domain;
 
 fn create_encrypted_action(
@@ -94,6 +95,7 @@ fn test_wallet_handle_lifecycle_and_async_scan() {
             fee: 10_000,
             actions: vec![],
             ironwood_actions: vec![act1],
+            ..Default::default()
         }],
         chain_metadata: Some(ChainMetadata {
             sapling_commitment_tree_size: 0,
@@ -109,7 +111,7 @@ fn test_wallet_handle_lifecycle_and_async_scan() {
     println!("  Executing scan_blocks_sync with raw protobuf bytes...");
     let scan_res = wallet.scan_blocks_sync(vec![raw_bytes]).expect("scan blocks sync");
     match scan_res {
-        zcash_core::ScanResult::Synced { last_scanned_height, notes_detected } => {
+        ScanResult::Synced { last_scanned_height, notes_detected } => {
             println!("  Scan computed: synced at height {}, detected {} notes", last_scanned_height, notes_detected);
             assert_eq!(last_scanned_height, 2);
             assert_eq!(notes_detected, 1);
