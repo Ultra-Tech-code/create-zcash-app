@@ -77,6 +77,9 @@ This reference documents all default network ports used across the `create-zcash
 
 ## 3. Three-Tier Regtest Devnet Stacks
 
+> [!NOTE]
+> The Zebra 7.3.0 pin is for regtest/local stacks only. It is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended.
+
 ### Tier 1: Lightwalletd (Default)
 
 The Lightwalletd stack (`--stack lightwalletd`, default) runs a standalone Zebra 7.3.0 node coupled directly to a Lightwalletd indexer. NU7 activates at block 2 by default.

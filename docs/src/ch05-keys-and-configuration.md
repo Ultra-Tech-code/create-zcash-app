@@ -42,6 +42,11 @@ When exceptions occur in CLI actions or API routes:
 
 ## 3. Watch-Only Operations (`ZCASH_UFVK`)
 
+### Scaffolder Key-Source Defaults
+- **Regtest**: defaults to **Generate** (new mnemonic).
+- **Testnet and mainnet**: default to **UFVK** (watch-only). **Generate** is still selectable but is never the default and requires typing `I UNDERSTAND THE RISKS` in the interactive prompt.
+- Any `.env.local` that contains `ZCASH_MNEMONIC`, and every generated `.env.example`, starts with a warning that the mnemonic is a spending secret, must never be committed or shared, and is for regtest/throwaway use only unless the user understands the risk.
+
 For production web servers, e-commerce stores, and deposit-monitoring services, storing private spending keys (`ZCASH_MNEMONIC`) on disk presents unnecessary financial risk. `create-zcash-app` provides native support for **Watch-Only** mode:
 
 ```bash
@@ -73,7 +78,7 @@ Moving an application from local development to testnet and mainnet involves key
 | **Default Remote Indexer** | `testnet.zec.rocks:443` | `zec.rocks:443` |
 | **NU7 Activation Height** | `4,465,026` (activated) | `3,543,405` (activated Nov 5, 2026 9:34 pm ET / 02:34 UTC Nov 6, per Unchained, citing Blockchair) |
 | **Consensus Branch ID** | `0x77190ad9` | `0x77190ad9` (at NU7) |
-| **Scaffolder Guard** | Default configuration permitted | Requires `--allow-mainnet-key-on-disk` to write spending key |
+| **Scaffolder Guard** | Default key source is UFVK; Generate requires `I UNDERSTAND THE RISKS` | Default key source is UFVK; Generate requires `I UNDERSTAND THE RISKS`, and writing the key to disk also requires `--allow-mainnet-key-on-disk` |
 | **Broadcast Guard** | `zcash-dev send --yes` | Requires `zcash-dev send --yes --mainnet` |
 
 ### Testnet Chain Verification

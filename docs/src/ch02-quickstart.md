@@ -21,6 +21,8 @@ Run the scaffolder CLI to generate a new application. You can provide flags dire
 npx create-zcash-app my-shielded-app --network regtest --regtest-stack lightwalletd --key-source generate
 ```
 
+The scaffolder defaults to **Generate** (new mnemonic) on regtest and to **UFVK** (watch-only) on testnet and mainnet. On testnet and mainnet, Generate is still selectable but requires typing `I UNDERSTAND THE RISKS`. Any `.env.local` that contains `ZCASH_MNEMONIC` starts with a warning: the mnemonic is a spending secret, never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
+
 Navigate into your new project directory and install dependencies:
 
 ```bash
@@ -33,7 +35,7 @@ pnpm install
 The project includes:
 
 - `zcash.config.json`: Public configuration containing network target, indexer endpoints, and connection mode.
-- `.env.local`: Private environment configuration holding your derived mnemonic (`ZCASH_MNEMONIC`) and secret RPC URLs. This file is gitignored.
+- `.env.local`: Private environment configuration holding your derived mnemonic (`ZCASH_MNEMONIC`) and secret RPC URLs. This file is gitignored. When it contains a mnemonic, it starts with a spending-secret warning.
 - `app/`: Next.js App Router full-stack template with account summary, transaction dry-runner, and real-time status routes.
 
 ---
@@ -60,7 +62,7 @@ Transparent:      tmPjvZk15G2tbhjTamFfCygS8yvDPyfYQQR
 
 ## Step 3: Launch Local Regtest Devnet (`--stack lightwalletd`)
 
-To test locally without spending real or testnet funds, launch the isolated regtest environment (powered by Zebra 7.3.0 and lightwalletd):
+To test locally without spending real or testnet funds, launch the isolated regtest environment (powered by Zebra 7.3.0 and lightwalletd). The Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended:
 
 ```bash
 npx zcash-dev regtest up --stack lightwalletd
