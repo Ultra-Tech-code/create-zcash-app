@@ -4,6 +4,20 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-15
+
+### Breaking
+- **Wallet database format changed.** `@zcash-app/core` now uses the `zcash_client_sqlite 0.23.0` schema. Wallet databases from `0.1.0-alpha.7` and earlier are rejected on open with a `[LEGACY_WALLET_DB]` error and are left untouched on disk. There is no in-place migration: back up or delete the old database (and `-wal` / `-shm` files) and rescan from the birthday height. The SDK wraps this error as `LegacyWalletDbError`. (#37, #40)
+- **Non-interactive testnet/mainnet scaffolds without --key-source now default to UFVK (watch-only) instead of none, and fail with `No UFVK provided for watch-only configuration.` unless --ufvk or ZCASH_UFVK is provided.** (#41)
+
+### Changed
+- **Wallet storage, scanning and locking moved to `zcash_client_sqlite 0.23.0`.** `WalletHandle` now runs on `zcash_client_sqlite` through `wallet_store.rs` with `ext_*` side tables. Storage, scanning and locking use `zcash_client_sqlite`; the transaction builder (`transaction.rs`) and side tables remain ours. The six legacy custom wallet modules (`schema.rs`, `wallet_db.rs`, `scanner.rs`, `shard_store.rs`, `spendable.rs`, `pending_spends.rs`) were deleted. (#36, #37, #40)
+- **`OutputLockStore` advisory locks.** Note reservation uses `OutputLockStore` advisory locks with a lock horizon of `chain_tip + 4` blocks, and broadcast spends are recorded through `store_transactions_to_be_sent`. (#39)
+- **Cold-start frontier seeding.** Added `WalletHandle.initChainTreeState` (`initChainTreeState` in `index.d.ts`) to seed Sapling, Orchard and Ironwood commitment-tree frontiers at the birthday height for testnet/mainnet cold starts; `initWalletTreeFrontier` forwards all three pools. (#38)
+- **Optional `isWatchOnly` on `WalletHandle.open`.** The N-API signature `WalletHandle.open(dbPath, networkStr, ufvkStr, accountId?, birthday?, isWatchOnly?)` accepts `isWatchOnly`; when `true`, the UFVK is imported as `AccountPurpose::ViewOnly`, otherwise as `AccountPurpose::Spending { derivation: None }` (`packages/core/index.d.ts:22`). (#37)
+- **Scaffolder key-source default.** `create-zcash-app` defaults to Generate on regtest and to UFVK (watch-only) on testnet and mainnet. Generate is still selectable on testnet/mainnet but is never the default and requires typing `I UNDERSTAND THE RISKS` interactively. Any `.env.local` that contains `ZCASH_MNEMONIC`, and every generated `.env.example`, starts with a spending-secret warning. (#41)
+- **Upgrade and known-issues docs.** Added the "Upgrading from alpha.7 or earlier" troubleshooting section, NU8 and other known issues, and scoped the remaining custom wallet boundary to `transaction.rs` and the `ext_*` side tables. (#41)
+
 ## [0.1.0-alpha.7] - 2026-12-09
 
 ### Changed

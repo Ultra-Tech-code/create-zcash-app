@@ -97,6 +97,10 @@ npx create-zcash-app my-shielded-app
 3. **Connection Mode** (for testnet/mainnet):
    - 🌐 **Remote Public Indexer** (e.g. `testnet.zec.rocks:443`, `zec.rocks:443`) — Zero-install, no node required.
    - 🐳 **Local Node** — Self-hosted privacy stack (generates `docker-compose.yml`).
+4. **Key Source**:
+   - `regtest`: defaults to **Generate** (new mnemonic, allowed as the default).
+   - `testnet` / `mainnet`: defaults to **UFVK** (watch-only). **Generate** is still selectable but is never the default and requires typing `I UNDERSTAND THE RISKS` interactively. Pass `--ufvk` or set `ZCASH_UFVK` for non-interactive testnet/mainnet scaffolds.
+   - Any `.env.local` that contains `ZCASH_MNEMONIC`, and every generated `.env.example`, starts with a warning: the mnemonic is a spending secret, never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
 
 ### 6. Network Switcher CLI (`zcash-dev switch`)
 Switch an existing project between networks at any time:
@@ -163,7 +167,7 @@ the native addon fails instead of silently falling back to a slower implementati
 3. **pnpm**: `v9+` or `v11+` (`corepack enable`).
 4. **Node & Indexer (Optional for Remote Mode)**:
    - **Remote Mode (testnet / mainnet)**: No local node required. Connects directly over TLS to public indexers (`testnet.zec.rocks:443`, `zec.rocks:443`).
-   - **Local Regtest Mode (Three Tiers, only one active at a time)**:
+   - **Local Regtest Mode (Three Tiers, only one active at a time)** — the Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended:
      - **Tier 1: Lightwalletd (Default)**: Zebra 7.3.0 + Lightwalletd on `127.0.0.1:39067` (Zebra RPC on `39232`).
      - **Tier 2: Zaino (Experimental)**: Zebra 7.3.0 + Zaino `feat/nu7` on `127.0.0.1:38137` (built from source with RPC backend; works against a remote Zebra RPC; direct state-reader mode is not offered in this stack, though direct mode exists upstream and is documented only in the spike). Uses unencrypted plain-text gRPC (`no_tls_use_unencrypted_traffic`) strictly for local regtest; never expose or use for testnet/mainnet.
      - **Tier 3: Full Stack**: Zebra 7.3.0 + Zallet beta.4 (`8182`) + Lightwalletd (`39067`).

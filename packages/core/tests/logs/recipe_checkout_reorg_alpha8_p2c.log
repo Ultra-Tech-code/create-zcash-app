@@ -1,0 +1,93 @@
+========================================================================
+CHECKOUT LIVE REORG TEST (invalidateblock -> reconsiderblock)
+========================================================================
+Timestamp: 2026-12-10T08:14:52.331Z
+Network:   regtest
+Endpoint:  127.0.0.1:39067
+Zebra RPC: http://127.0.0.1:39232
+
+[0/6] Resetting fresh lightwalletd regtest stack (zcash-dev regtest wipe --stack lightwalletd --yes)...
+Running containers:
+  zcash-regtest-lightwalletd-lightwalletd-1 electriccoinco/lightwalletd:v0.6.3 Up About a minute (healthy)
+  zcash-regtest-lightwalletd-zebra-1 zfnd/zebra:7.3.0 Up About a minute (healthy)
+
+[1/6] Initial chain & indexer state:
+      Zebra blocks:      112 (bestblockhash=7b916398eef3c943da23182138475bdd9fce7af55b03dd2b0c16ae2661d5d7df)
+      lightwalletd tip:  112 (branch=77190ad9)
+      Watch-only UFVK:   uviewregtest1df3vq7x64yhq7638ym8... (isWatchOnly=true)
+
+[2/6] Created Order ORD-REORG-1:
+      Diversifier Index: 1
+      Payable UA:        uregtest17h4287clmqngsz89gwpzttkgty0rja66mwmpqst354n2q2qk5q5nlrvt52ezv3w59uwehpekq2qx6y9zyc7jzsw5u4qerf43hc550mctvh00gh5gsuyaacvgh7memgtaafzg3q2cne8hvpm5z7yut2matdxudq9smkfmdte56kqfj8jqy23reh6pwy3yu0h5pm99wryycpfesnegnd5
+      Required Amount:   100000 zatoshis
+      Expected Memo:     "Payment for ORD-REORG-1"
+      Initial Status:    PENDING
+
+[3/6] Paying order and mining 1 block...
+      Broadcast TxID:     319f61867e2cc2753aa32ad98fe6db1ebca79f246a90e1a190095d5a6fc193fd
+      Payment Block Hash: bb003a9f69556af48d9e07c4bbe0212ec5360e50bc6f452128ea8e840027c9b1
+      Payment Height:     113
+      lightwalletd tip:   113
+
+[4/6] Initial checkOrder() before reorg:
+{
+  "id": "ORD-REORG-1",
+  "status": "PAID",
+  "reviewReason": null,
+  "txid": "319f61867e2cc2753aa32ad98fe6db1ebca79f246a90e1a190095d5a6fc193fd",
+  "detectedHeight": 113,
+  "confirmations": 1,
+  "receivedZatoshis": "100000",
+  "overpaidBy": "0",
+  "creditedNoteIds": [
+    "nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d"
+  ]
+}
+
+[5/6] Calling Zebra invalidateblock("bb003a9f69556af48d9e07c4bbe0212ec5360e50bc6f452128ea8e840027c9b1")...
+      invalidateblock result: null
+      Zebra blocks after:     112 (bestblockhash=7b916398eef3c943da23182138475bdd9fce7af55b03dd2b0c16ae2661d5d7df)
+      lightwalletd tip after: 112
+      detectIncoming notes:   0 (none)
+      checkOrder() after invalidateblock:
+{
+  "id": "ORD-REORG-1",
+  "status": "NEEDS_REVIEW",
+  "reviewReason": "Credited note nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d disappeared from chain scan (possible reorg)",
+  "txid": "319f61867e2cc2753aa32ad98fe6db1ebca79f246a90e1a190095d5a6fc193fd",
+  "detectedHeight": 113,
+  "confirmations": 1,
+  "receivedZatoshis": "100000",
+  "overpaidBy": "0",
+  "creditedNoteIds": [
+    "nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d"
+  ]
+}
+      Status: NEEDS_REVIEW
+      Reason: Credited note nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d disappeared from chain scan (possible reorg)
+
+[6/6] Calling Zebra reconsiderblock("bb003a9f69556af48d9e07c4bbe0212ec5360e50bc6f452128ea8e840027c9b1")...
+      reconsiderblock result: [[177,201,39,0,132,142,234,40,33,69,111,188,80,14,54,197,46,33,224,187,196,7,158,141,244,106,85,105,159,58,0,187]]
+      Zebra blocks after:     113 (bestblockhash=bb003a9f69556af48d9e07c4bbe0212ec5360e50bc6f452128ea8e840027c9b1)
+      lightwalletd tip after: 113
+      detectIncoming notes:   1 (nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d@h113)
+      checkOrder() after reconsiderblock:
+{
+  "id": "ORD-REORG-1",
+  "status": "NEEDS_REVIEW",
+  "reviewReason": "Credited note nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d disappeared from chain scan (possible reorg)",
+  "txid": "319f61867e2cc2753aa32ad98fe6db1ebca79f246a90e1a190095d5a6fc193fd",
+  "detectedHeight": 113,
+  "confirmations": 1,
+  "receivedZatoshis": "100000",
+  "overpaidBy": "0",
+  "creditedNoteIds": [
+    "nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d"
+  ]
+}
+      Status: NEEDS_REVIEW
+      Reason: Credited note nf:ca0c022b77d6e2172c99891c95dcadcfe72a735f0525299fe6142ce9dc81c91d disappeared from chain scan (possible reorg)
+
+========================================================================
+CHECKOUT LIVE REORG TEST COMPLETED
+========================================================================

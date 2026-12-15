@@ -50,6 +50,7 @@ fn test_tree_frontier_init_from_captured_fixture() {
         get_testnet_ufvk(),
         Some("account0".to_string()),
         Some(4542200),
+        None,
     ).unwrap_or_else(|e| panic!("WalletHandle::open failed: {}", e));
 
     assert!(wallet.is_tree_empty().unwrap_or_default(), "Tree must be empty initially");
@@ -105,6 +106,7 @@ fn test_tree_frontier_init_size_mismatch_rejection() {
         get_testnet_ufvk(),
         Some("account0".to_string()),
         Some(4542200),
+        None,
     ).unwrap_or_else(|e| panic!("WalletHandle::open failed: {}", e));
 
     // Expected size is intentionally altered (e.g. 758990 instead of 758992)
@@ -138,6 +140,7 @@ fn test_tree_frontier_init_empty_frontier_rejection() {
         get_testnet_ufvk(),
         Some("account0".to_string()),
         Some(4542200),
+        None,
     ).unwrap_or_else(|e| panic!("WalletHandle::open failed: {}", e));
 
     // Case 1: Empty string
@@ -179,6 +182,7 @@ fn test_tree_frontier_init_idempotent() {
         get_testnet_ufvk(),
         Some("account0".to_string()),
         Some(4542200),
+        None,
     ).unwrap_or_else(|e| panic!("WalletHandle::open failed: {}", e));
 
     let block_hash_bytes = hex::decode(&fixture.block_hash_bytes_hex).unwrap_or_default();

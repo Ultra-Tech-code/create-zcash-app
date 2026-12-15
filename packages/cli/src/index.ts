@@ -21,6 +21,41 @@ export const DEFAULT_ZEBRA_RPC = {
 };
 
 /**
+ * Loud warning placed at the top of .env.local whenever a mnemonic is written, and always at the
+ * top of .env.example.
+ */
+export const MNEMONIC_ENV_WARNING_LINES = [
+  '# WARNING: ZCASH_MNEMONIC is a SPENDING SECRET.',
+  '# Never commit this file. Never share this phrase with anyone.',
+  '# Regtest/throwaway use only unless you understand the risk. Anyone with this phrase can spend the funds.',
+];
+
+export function defaultKeySourceForNetwork(network: string): 'generate' | 'ufvk' {
+  return network === 'regtest' ? 'generate' : 'ufvk';
+}
+
+export function keySourceChoicesForNetwork(network: string) {
+  return [
+    {
+      title:
+        network === 'regtest'
+          ? 'Generate — Create a new shielded mnemonic phrase'
+          : 'Generate — Create a new shielded mnemonic phrase (requires explicit confirmation)',
+      value: 'generate',
+    },
+    { title: 'Import — Import an existing BIP-39 recovery phrase', value: 'import' },
+    { title: 'UFVK — Watch-only account via Unified Full Viewing Key', value: 'ufvk' },
+    { title: 'None — Skip key setup for now (configure later)', value: 'none' },
+  ];
+}
+
+export function keySourceDefaultIndexForNetwork(network: string): number {
+  const choices = keySourceChoicesForNetwork(network);
+  const index = choices.findIndex((choice) => choice.value === defaultKeySourceForNetwork(network));
+  return index >= 0 ? index : 0;
+}
+
+/**
  * The scaffolder and the packages it depends on are released together, so the ranges written into
  * a new project are derived from this package's own version instead of a hard-coded literal.
  */
@@ -180,7 +215,10 @@ program
     'lightwalletd'
   )
   .option('--remote', 'Use remote public RPC indexer without local node')
-  .option('--key-source <source>', 'Key source (generate | import | ufvk | none)')
+  .option(
+    '--key-source <source>',
+    'Key source (generate | import | ufvk | none). Default: generate on regtest, ufvk (watch-only) on testnet/mainnet'
+  )
   .option('--ufvk <ufvk>', 'Unified Full Viewing Key for watch-only account')
   .option('--endpoint <endpoint>', 'lightwalletd/Zaino gRPC endpoint (host:port)')
   .option('--zebra-rpc <url>', 'Zebra JSON-RPC URL (http://host:port)')
@@ -357,18 +395,16 @@ program
         const keyResponse = await prompts({
           type: 'select',
           name: 'keySource',
-          message: 'Key source for account derivation:',
-          choices: [
-            { title: '🔑 Generate — Create a new shielded mnemonic phrase', value: 'generate' },
-            { title: '📥 Import — Import an existing BIP-39 recovery phrase', value: 'import' },
-            { title: '👁️  UFVK — Watch-only account via Unified Full Viewing Key', value: 'ufvk' },
-            { title: '🚫 None — Skip key setup for now (configure later)', value: 'none' },
-          ],
-          initial: 0,
+          message:
+            network === 'regtest'
+              ? 'Key source for account derivation:'
+              : `Key source for account derivation (default: UFVK watch-only on ${network}):`,
+          choices: keySourceChoicesForNetwork(network),
+          initial: keySourceDefaultIndexForNetwork(network),
         });
         keySource = keyResponse.keySource;
       } else {
-        keySource = network === 'regtest' ? 'generate' : 'none';
+        keySource = defaultKeySourceForNetwork(network);
       }
     }
 
@@ -382,6 +418,17 @@ program
     let shouldWriteKeyToDisk = true;
 
     if (keySource === 'generate') {
+      if (network !== 'regtest' && process.stdin.isTTY) {
+        const confirm = await prompts({
+          type: 'text',
+          name: 'typed',
+          message: `Generating a spending mnemonic on ${network} writes a spending secret. Type "I UNDERSTAND THE RISKS" to continue:`,
+        });
+        if (confirm.typed !== 'I UNDERSTAND THE RISKS') {
+          console.error('Scaffolding aborted: explicit confirmation did not match.');
+          process.exit(1);
+        }
+      }
       mnemonic = generateMnemonic(24);
       if (network !== 'regtest') {
         console.log('\n================================================================================');
@@ -494,6 +541,7 @@ program
     const accountIndex = options.accountIndex ? options.accountIndex.trim() : '0';
 
     const envLocalLines = [
+      ...(shouldWriteKeyToDisk && mnemonic ? MNEMONIC_ENV_WARNING_LINES : []),
       '# create-zcash-app environment config',
       `ZCASH_NETWORK=${network}`,
       ...(network === 'regtest' ? [`ZCASH_REGTEST_STACK=${regtestStack}`] : []),
@@ -524,6 +572,7 @@ program
 
     // 9. Write committed .env.example (same keys, zero secrets)
     const envExampleLines = [
+      ...MNEMONIC_ENV_WARNING_LINES,
       '# create-zcash-app example environment config',
       `ZCASH_NETWORK=${network}`,
       ...(network === 'regtest' ? [`ZCASH_REGTEST_STACK=${regtestStack}`] : []),
@@ -720,8 +769,10 @@ Configuration is managed via environment variables in \`.env.local\` (local over
 - \`ZCASH_ZEBRA_RPC\`: The HTTP JSON-RPC endpoint for Zebra (\`http://host:port\`).
 - \`ZCASH_BIRTHDAY\`: Earliest block height to scan. Set to your account creation block to speed up balance scans.
 - \`ZCASH_ACCOUNT_INDEX\`: BIP-44 account index (defaults to \`0\`).
-- \`ZCASH_MNEMONIC\`: 24-word BIP-39 recovery phrase (grants full spend authority).
+- \`ZCASH_MNEMONIC\`: 24-word BIP-39 recovery phrase (grants full spend authority). This is a spending secret: never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
 - \`ZCASH_UFVK\`: Unified Full Viewing Key (\`uview...\`) for watch-only balance inspection without spending authority.
+
+- **Key source defaults**: regtest defaults to a newly generated mnemonic; testnet and mainnet default to watch-only UFVK.
 
 ### Testnet vs. Mainnet Guidance
 

@@ -34,6 +34,10 @@ import {
   validateZebraRpc,
   validateMnemonic,
   BIP39_WORDLIST,
+  defaultKeySourceForNetwork,
+  keySourceChoicesForNetwork,
+  keySourceDefaultIndexForNetwork,
+  MNEMONIC_ENV_WARNING_LINES,
 } from '../../cli/dist/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -505,6 +509,95 @@ describe('Private-Key & RPC Configuration (create-zcash-app & zcash-dev)', () =>
       assert.ok(testnetEnvLocal.includes('ZCASH_NETWORK=testnet'));
       assert.ok(testnetEnvLocal.includes('ZCASH_UFVK=uviewtest1zcashscaffoldtestufvksamplekey987654321'));
       assert.ok(testnetEnvLocal.includes('# ZCASH_MNEMONIC='), 'Testnet with UFVK must not have mnemonic');
+    } finally {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('9b. Key-source defaults per network and spending-secret warnings', () => {
+    // Defaults per network
+    assert.strictEqual(defaultKeySourceForNetwork('regtest'), 'generate');
+    assert.strictEqual(defaultKeySourceForNetwork('testnet'), 'ufvk');
+    assert.strictEqual(defaultKeySourceForNetwork('mainnet'), 'ufvk');
+
+    const regtestChoices = keySourceChoicesForNetwork('regtest');
+    assert.strictEqual(
+      regtestChoices[keySourceDefaultIndexForNetwork('regtest')].value,
+      'generate',
+      'Regtest default key source must be generate'
+    );
+
+    for (const network of ['testnet', 'mainnet']) {
+      const choices = keySourceChoicesForNetwork(network);
+      const initial = keySourceDefaultIndexForNetwork(network);
+      assert.strictEqual(choices[initial].value, 'ufvk', `${network} default key source must be ufvk`);
+      const generateIndex = choices.findIndex((c) => c.value === 'generate');
+      assert.ok(generateIndex >= 0, `${network} must still offer generate`);
+      assert.notStrictEqual(generateIndex, initial, `${network} generate must never be the default`);
+    }
+
+    const warningText = MNEMONIC_ENV_WARNING_LINES.join('\n');
+    assert.ok(warningText.includes('SPENDING SECRET'));
+    assert.ok(warningText.includes('Never commit'));
+    assert.ok(warningText.includes('Never share'));
+    assert.ok(warningText.includes('Regtest/throwaway use only unless you understand the risk'));
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'key-default-test-'));
+    try {
+      // Regtest without --key-source: defaults to generate, writes mnemonic + warning at top
+      const regRun = spawnSync(
+        process.execPath,
+        [cliBinPath, 'regtest-default', '--network', 'regtest'],
+        { cwd: tempDir, encoding: 'utf8' }
+      );
+      assert.strictEqual(regRun.status, 0, `Regtest default scaffold failed: ${regRun.stderr}`);
+      const regDir = path.join(tempDir, 'regtest-default');
+      const regEnvLocal = fs.readFileSync(path.join(regDir, '.env.local'), 'utf8');
+      assert.match(regEnvLocal, /^ZCASH_MNEMONIC=[a-z ]+/m, 'Regtest default must write a mnemonic');
+      assert.ok(
+        regEnvLocal.startsWith(MNEMONIC_ENV_WARNING_LINES.join('\n')),
+        '.env.local with a mnemonic must start with the spending-secret warning'
+      );
+      const regConfig = JSON.parse(fs.readFileSync(path.join(regDir, 'zcash.config.json'), 'utf8'));
+      assert.strictEqual(regConfig.keySource, 'generate');
+      const regExample = fs.readFileSync(path.join(regDir, '.env.example'), 'utf8');
+      assert.ok(
+        regExample.startsWith(MNEMONIC_ENV_WARNING_LINES.join('\n')),
+        '.env.example must start with the spending-secret warning'
+      );
+      assert.ok(!/^ZCASH_MNEMONIC=.+/m.test(regExample), '.env.example must not contain a secret');
+
+      // Testnet without --key-source and with --ufvk: defaults to ufvk watch-only
+      const testnetRun = spawnSync(
+        process.execPath,
+        [cliBinPath, 'testnet-default', '--network', 'testnet', '--remote', '--ufvk', 'uviewtest1samplekey'],
+        { cwd: tempDir, encoding: 'utf8', env: { ...process.env, ZCASH_UFVK: '' } }
+      );
+      assert.strictEqual(testnetRun.status, 0, `Testnet default scaffold failed: ${testnetRun.stderr}`);
+      const testnetDir = path.join(tempDir, 'testnet-default');
+      const testnetEnvLocal = fs.readFileSync(path.join(testnetDir, '.env.local'), 'utf8');
+      assert.ok(testnetEnvLocal.includes('ZCASH_UFVK=uviewtest1samplekey'));
+      assert.ok(!/^ZCASH_MNEMONIC=.+/m.test(testnetEnvLocal), 'Testnet default must not write a mnemonic');
+      const testnetConfig = JSON.parse(fs.readFileSync(path.join(testnetDir, 'zcash.config.json'), 'utf8'));
+      assert.strictEqual(testnetConfig.keySource, 'ufvk');
+
+      // Testnet without --key-source and without --ufvk: fails closed asking for a UFVK
+      const testnetNoKey = spawnSync(
+        process.execPath,
+        [cliBinPath, 'testnet-nokey', '--network', 'testnet', '--remote'],
+        { cwd: tempDir, encoding: 'utf8', env: { ...process.env, ZCASH_UFVK: '' } }
+      );
+      assert.strictEqual(testnetNoKey.status, 1, 'Testnet default without UFVK must fail');
+      assert.ok(testnetNoKey.stderr.includes('No UFVK provided for watch-only configuration'));
+
+      // Mainnet without --key-source and without --ufvk: fails closed asking for a UFVK
+      const mainnetNoKey = spawnSync(
+        process.execPath,
+        [cliBinPath, 'mainnet-nokey', '--network', 'mainnet', '--remote'],
+        { cwd: tempDir, encoding: 'utf8', env: { ...process.env, ZCASH_UFVK: '' } }
+      );
+      assert.strictEqual(mainnetNoKey.status, 1, 'Mainnet default without UFVK must fail');
+      assert.ok(mainnetNoKey.stderr.includes('No UFVK provided for watch-only configuration'));
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

@@ -37,7 +37,7 @@ The specifications for Network Upgrade 7 (NU7) are defined in [ZIP 259: Deployme
 
 ### Three-Tier Regtest Architecture
 
-Developers working with `zcash-dev` can select between three local regtest tiers:
+Developers working with `zcash-dev` can select between three local regtest tiers (the Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended):
 - `--stack lightwalletd` (default): Zebra 7.3.0 + Lightwalletd (`127.0.0.1:39067`)
 - `--stack zaino` (experimental): Zebra 7.3.0 + Zaino `feat/nu7` built from source (`127.0.0.1:38137`)
 - `--stack full`: Zebra 7.3.0 + Zallet beta.4 + Lightwalletd (`127.0.0.1:39067` / `8182`)

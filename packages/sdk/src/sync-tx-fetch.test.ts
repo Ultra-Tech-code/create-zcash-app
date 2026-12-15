@@ -2,17 +2,22 @@ import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import crypto from 'crypto';
+import { execFileSync } from 'child_process';
 import {
   WalletHandle,
+  LegacyWalletDbError,
+  openWallet,
   syncWallet,
   reverseTxid,
   getDashboardWallet,
+  clearDashboardWalletCache,
   getDashboardSyncStatus,
   startDashboardSync,
   getDashboardWalletDir,
 } from './index.js';
 import { ZcashClient, TreeState } from './client.js';
-import { accountFromMnemonic } from './keys.js';
+import { accountFromMnemonic, accountFromUfvk } from './keys.js';
 import { KNOWN_TEST_MNEMONICS } from './constants.js';
 
 describe('Stage 2b: Offline Unit Tests - Full Tx Fetching, Deduplication, Reorg & Permissions', () => {
@@ -220,5 +225,76 @@ describe('Stage 2b: Offline Unit Tests - Full Tx Fetching, Deduplication, Reorg 
     try {
       fs.unlinkSync(dbPath);
     } catch (_) {}
+  });
+
+  it('openWallet forwards isWatchOnly for WatchOnlyAccount and getDashboardWallet uses ViewOnly', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcash-sdk-watchonly-test-'));
+    try {
+      const watchAcct = accountFromUfvk(validUfvk, 'regtest');
+      const watchDb = path.join(tmpDir, 'watch.db');
+      const watchHandle = openWallet({ dbPath: watchDb, account: watchAcct, accountId: 'acct0' });
+      expect(watchHandle).toBeDefined();
+      const watchHasSpend = execFileSync(
+        '/usr/bin/sqlite3',
+        [watchDb, 'SELECT has_spend_key FROM accounts LIMIT 1;'],
+        { encoding: 'utf8' }
+      ).trim();
+      expect(watchHasSpend).toBe('0');
+
+      const spendDb = path.join(tmpDir, 'spend.db');
+      const spendHandle = openWallet({ dbPath: spendDb, account: acct, accountId: 'acct0' });
+      expect(spendHandle).toBeDefined();
+      const spendHasSpend = execFileSync(
+        '/usr/bin/sqlite3',
+        [spendDb, 'SELECT has_spend_key FROM accounts LIMIT 1;'],
+        { encoding: 'utf8' }
+      ).trim();
+      expect(spendHasSpend).toBe('1');
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('wraps [LEGACY_WALLET_DB] rejections into LegacyWalletDbError without modifying legacy file', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcash-sdk-legacy-test-'));
+    try {
+      const legacyDb = path.join(tmpDir, 'legacy.db');
+      execFileSync('/usr/bin/sqlite3', [
+        legacyDb,
+        "CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO metadata (key, value) VALUES ('schema_version', '2'); CREATE TABLE received_notes (id INTEGER PRIMARY KEY);",
+      ]);
+      const shaBefore = crypto.createHash('sha256').update(fs.readFileSync(legacyDb)).digest('hex');
+
+      const watchAcct = accountFromUfvk(validUfvk, 'regtest');
+      let caught: unknown;
+      try {
+        openWallet({ dbPath: legacyDb, account: watchAcct, accountId: 'acct0' });
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(LegacyWalletDbError);
+      expect((caught as LegacyWalletDbError).code).toBe('LEGACY_WALLET_DB');
+      expect((caught as LegacyWalletDbError).message).toContain('[LEGACY_WALLET_DB]');
+
+      const shaAfter = crypto.createHash('sha256').update(fs.readFileSync(legacyDb)).digest('hex');
+      expect(shaAfter).toBe(shaBefore);
+
+      // Also verify getDashboardWallet wraps legacy rejections cleanly
+      clearDashboardWalletCache();
+      const dashboardDir = getDashboardWalletDir();
+      const dashAcctId = `legacy_dash_${Date.now()}`;
+      const dashDbPath = path.join(dashboardDir, `regtest_${dashAcctId}.db`);
+      fs.copyFileSync(legacyDb, dashDbPath);
+      try {
+        expect(() => getDashboardWallet('regtest', dashAcctId, validUfvk, 1)).toThrow(LegacyWalletDbError);
+      } finally {
+        clearDashboardWalletCache();
+        try {
+          fs.unlinkSync(dashDbPath);
+        } catch (_) {}
+      }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

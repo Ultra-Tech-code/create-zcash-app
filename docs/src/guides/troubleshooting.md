@@ -55,10 +55,10 @@ Error: Invalid consensus branch ID: expected 0xc2d6d0b4 (NU6), got 0x77190ad9 (N
 Legacy Z3 regtest stacks configured for Network Upgrade 6 (NU6 / NU6.3) have been removed in 0.1.0-alpha.5. All active regtest tiers now follow the canonical NU7 consensus branch ID (`0x77190ad9`) activating at block 2.
 
 ### Solution
-- **Use the Default Lightwalletd Stack**: Run `zcash-dev regtest up --stack lightwalletd`, which runs Zebra 7.3.0 + Lightwalletd with NU7 active at block 2.
+- **Use the Default Lightwalletd Stack**: Run `zcash-dev regtest up --stack lightwalletd`, which runs Zebra 7.3.0 + Lightwalletd with NU7 active at block 2. The Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended.
 - **Fund Accounts via CLI**: Use `zcash-dev fund <address>` (which builds and mines transactions directly using the TypeScript SDK miner send pipeline).
 - **Consult Known Issues**: See [known-issues.md](../known-issues.md) for a full matrix of stack compatibility.
-- **Upgrader Instructions**: When upgrading from older alpha releases, run `zcash-dev regtest wipe --yes` and delete old regtest SQLite wallet databases (e.g. `~/.zcash-app/dashboard/` or project cache directories) because stacks, ports, volumes, and chain state changed. While `@zcash-app/core` automatically normalizes legacy `'regtest-nu7'` network metadata to `'regtest'`, old chain blocks cannot be reused.
+- **Upgrader Instructions**: When upgrading from older alpha releases, run `zcash-dev regtest wipe --yes` and delete old regtest SQLite wallet databases (e.g. `~/.zcash-app/dashboard/` or project cache directories) because stacks, ports, volumes, and chain state changed. Pre-0.1.0-alpha.8 wallet databases are rejected on open with a `[LEGACY_WALLET_DB]` error and are left untouched on disk; old chain blocks cannot be reused.
 
 ---
 
@@ -178,3 +178,21 @@ gRPC clients in `@zcash-app/sdk` use HTTP/2 transport and expect bare `host:port
 - **gRPC Endpoints**: Always supply `host:port` without protocol schemes (e.g. `ZCASH_ENDPOINT=127.0.0.1:39067`).
 - **JSON-RPC Endpoints**: Consist of full HTTP URLs (e.g. `ZCASH_ZEBRA_RPC=http://127.0.0.1:39232`).
 - **Dashboard Allowlist**: The dashboard rejects non-standard endpoints unless `ZCASH_ALLOW_CUSTOM_ENDPOINT=1` is exported in the server environment.
+
+---
+
+## 9. Upgrading from alpha.7 or earlier
+
+### Symptom
+Opening a wallet database from `0.1.0-alpha.7` or an earlier release fails with an error that starts with `[LEGACY_WALLET_DB]`:
+```console
+[LEGACY_WALLET_DB] Wallet database at "<path>" uses the pre-0.1.0-alpha.8 custom SQLite schema (schema_version=<ver>) and cannot be migrated in place. Your existing database file has not been modified or deleted. Back up or remove "<path>" (along with "<path>-wal" and "<path>-shm" if present) and restart sync to rebuild wallet state from your seed/UFVK and birthday height (on regtest, run: npx zcash-dev regtest wipe --yes).
+```
+
+### Cause
+`0.1.0-alpha.8` changes the wallet database format to `zcash_client_sqlite 0.23.0`. There is no in-place migration from the alpha.7 custom schema. The old database is rejected and is not modified.
+
+### Solution
+1. Back up or move the old database file, along with `<path>-wal` and `<path>-shm` if they exist.
+2. Start sync again with the same seed/UFVK and birthday height. The wallet rebuilds state by rescanning from the birthday height.
+3. On regtest, also run `zcash-dev regtest wipe --yes` before starting the stack again.

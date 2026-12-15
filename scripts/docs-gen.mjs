@@ -171,10 +171,10 @@ export async function generateScaffolderRef() {
   md += `| \`testnet\` | \`${REMOTE_ENDPOINTS.testnet}\` | \`${DEFAULT_ZEBRA_RPC.testnet}\` |\n`;
   md += `| \`mainnet\` | \`${REMOTE_ENDPOINTS.mainnet}\` | \`${DEFAULT_ZEBRA_RPC.mainnet}\` |\n\n`;
 
-  md += `## Key Management Rules & Redaction\n\n`;
+  md += `## Key Source Defaults\n\n| Network | Default key source | Generate selectable? | Notes |\n| :--- | :--- | :--- | :--- |\n| \`regtest\` | \`generate\` (new mnemonic) | Yes (default) | The generated mnemonic is written to \`.env.local\`. |\n| \`testnet\` | \`ufvk\` (watch-only) | Yes, never the default; requires typing \`I UNDERSTAND THE RISKS\` interactively | Pass \`--ufvk\` or set \`ZCASH_UFVK\` for non-interactive runs without \`--key-source\`. |\n| \`mainnet\` | \`ufvk\` (watch-only) | Yes, never the default; requires typing \`I UNDERSTAND THE RISKS\` interactively | Writing a mainnet mnemonic to disk also requires \`--allow-mainnet-key-on-disk\`. |\n\n## Key Management Rules & Redaction\n\n`;
   md += `- **No Secret URLs in Public Config**: \`zcash.config.json\` stores only redacted URLs (via \`redactSecretUrl\`). Unredacted RPC URLs with secret tokens are stored strictly in \`.env.local\`.\n`;
   md += `- **BIP-39 Validation**: Any mnemonic provided via stdin or \`ZCASH_MNEMONIC\` is strictly validated with \`validateMnemonic\` (checking 12/24 word count, valid BIP-39 wordlist, and valid SHA-256 checksum) before any project directory or configuration is written.\n`;
-  md += `- **Mainnet Safety Boundary**: Writing a mainnet private spending key to disk requires passing \`--allow-mainnet-key-on-disk\`. Otherwise, mainnet scaffolding defaults to watch-only UFVK mode or interactive keyless setup.\n`;
+  md += `- **Mainnet Safety Boundary**: Writing a mainnet private spending key to disk requires passing \`--allow-mainnet-key-on-disk\`. Otherwise, mainnet scaffolding defaults to watch-only UFVK mode. Testnet also defaults to watch-only UFVK mode. Selecting Generate interactively on testnet or mainnet requires typing \`I UNDERSTAND THE RISKS\`. Any \`.env.local\` that contains \`ZCASH_MNEMONIC\`, and every generated \`.env.example\`, starts with a warning that the mnemonic is a spending secret, must never be committed or shared, and is for regtest/throwaway use only unless the user understands the risk.\n`;
 
   fs.writeFileSync(targetPath, md);
   console.log('✅ Generated docs/src/reference/scaffolder.md');

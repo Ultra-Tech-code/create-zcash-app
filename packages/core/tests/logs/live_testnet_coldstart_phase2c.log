@@ -1,0 +1,15 @@
+=== LIVE TESTNET COLD-START (tip-500 .. tip) ===
+Endpoint: https://testnet.zec.rocks:443, tip=4720872, birthday=4720372
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Cold start detected for birthday 4720372 with empty tree. Initializing starting frontier at height 4720371...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting tree frontier initialized at height 4720371: size 1580493, root 50ea34ccb93a6e7c76757881f215faea5de99a1db6a8e67585ad37192bb94c1c (already_init: false)
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Starting sync from height 4720372 to target 4720872 (tip: 4720872, batch size: 250, throttle: 25ms)...
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Height: 4720872/4720872 (100.0%) | Req: 6 | Speed: 127.8 blocks/s
+[Sync] (https://testnet.zec.rocks:443) (third-party server) Verified against GetTreeState(4720872):
+  Wallet Ironwood Root:  db3fd59ec08b9618ed92f1a7a3289733f6fb8bc3d7f38bc1cac1bd3044445a28
+  Remote ironwoodTree:   01605127a14ce3fc77eacc97c7d0de79765d8dab0ea759b65d82d67f85d2d8b11901f2a454ddb3f9519e9c24d7e6c8d36c235d93457b25a6ccbdc9c9f31dea13792f1f000000000134917418a745ade5d895462a680d55f97262dfaa21a0f9c7656b69b025b91a0901c4c22a0edb5c1d8e85b8dbabb805aedf46ef034d5877f43c351b08e70033e235015eff3217a7a97c7bfdf140f2b91a1794bdebe29703c1eb4fce1c1cce8f23e51f01c201dd74235722494bc62d652b1bc17425ec1a0ebe266fbbf87ea33a1661f70101e2226e29d22394b5069670ed7577c204ff6c1cb1f3df92de2ec2aba3d792bf1601b95af704b4bc3e9a043c698927b1b6f5bed838b796dc65d13367ad10d65ac00e015c031b6072115392f611f343453a9b0430f5ccbfd273ea5a0724c4811f813504010dc91bce353f4e012b75ba32e971cd58bed484bd2a4105ef7357e1cff0f0713300000000000001ce8e25eeff0749ae9c7a54e4eb147f88b1c2435c702006e703c4fc50d72e34220129cb06f2e71c8891a68a1cc38b401e8045b33e6306716db574bee44af4355a270000000000000000000000
+  Derived Remote Root:   db3fd59ec08b9618ed92f1a7a3289733f6fb8bc3d7f38bc1cac1bd3044445a28
+SyncResult: {"summary":{"lastScannedHeight":4720872,"treeSize":1581026,"unspentNotesCount":0,"totalBalanceZatoshis":0,"spendableBalanceZatoshis":0},"blocksFetched":501,"tipHeight":4720872,"treeRootHex":"db3fd59ec08b9618ed92f1a7a3289733f6fb8bc3d7f38bc1cac1bd3044445a28","treeStateMatched":true,"totalRequests":7,"elapsedMs":4145,"blocksPerSecond":120.9,"checkpointResults":[],"pendingFetches":0,"failedFetches":0}
+Summary: lastScannedHeight=4720872, total=0, spendable=0, treeSize=1581026
+Wallet Ironwood root @ 4720872: db3fd59ec08b9618ed92f1a7a3289733f6fb8bc3d7f38bc1cac1bd3044445a28
+Remote GetTreeState root @ 4720872: db3fd59ec08b9618ed92f1a7a3289733f6fb8bc3d7f38bc1cac1bd3044445a28
+PASS: live testnet tip-500 cold-start parity confirmed

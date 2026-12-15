@@ -46,6 +46,9 @@ in preparation for the NU7-only stack restructure and three-tier regtest archite
 
 ## 3. Developer Tooling & Docker Stacks (`packages/dev`)
 
+> [!NOTE]
+> The Zebra 7.3.0 pin listed below is for regtest/local stacks only. It is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended.
+
 | File | Status | Classification & Action |
 |------|--------|-------------------------|
 | `src/cli.ts` | Modified | Restructured to support three regtest tiers: `lightwalletd` (default), `zaino` (experimental), and `full`. Removed legacy Z3 router (`:8181`) and `28137` port mappings. Replaced `z3`/`nu6` with clear migration errors. Updated `fund`, `mine`, `wipe`, `address`, `balance`, `send`, `info` commands. |

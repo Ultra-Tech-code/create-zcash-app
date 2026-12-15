@@ -1,6 +1,6 @@
 {
   "name": "@zcash-app/core-linux-arm64-gnu",
-  "version": "0.1.0-alpha.7",
+  "version": "0.1.0-alpha.8",
   "cpu": [
     "arm64"
   ],

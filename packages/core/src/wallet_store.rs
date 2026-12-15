@@ -38,6 +38,15 @@ pub type BorrowedSqliteWalletDb<'a> =
 pub const ALPHA8_EXT_MIGRATION_ID: Uuid =
     Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0801);
 
+/// Fixed UUID for the Phase 2 reservation shim migration (`ext_pending_spends`).
+/// Left unmodified in migration history; superseded by `ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID`.
+pub const ALPHA8_PHASE2_SHIM_MIGRATION_ID: Uuid =
+    Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0802);
+
+/// Fixed UUID for the Phase 3 migration dropping the temporary `ext_pending_spends` shim.
+pub const ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID: Uuid =
+    Uuid::from_u128(0x9a8f_3c21_7b44_4d1e_a2c0_0000_000a_0803);
+
 /// Metadata keys stored in `ext_wallet_metadata`.
 pub mod ext_metadata_keys {
     pub const NETWORK: &str = "network";
@@ -167,10 +176,87 @@ impl RusqliteMigration for Alpha8ExternalSchemaMigration {
     }
 }
 
+/// Phase 2 temporary reservation shim migration creating `ext_pending_spends`.
+/// Replaced by `OutputLockStore` + `ironwood_received_note_spends` in Phase 3.
+struct Phase2ReservationShimMigration;
+
+impl Migration<Uuid> for Phase2ReservationShimMigration {
+    fn id(&self) -> Uuid {
+        ALPHA8_PHASE2_SHIM_MIGRATION_ID
+    }
+
+    fn dependencies(&self) -> HashSet<Uuid> {
+        [ALPHA8_EXT_MIGRATION_ID].into_iter().collect()
+    }
+
+    fn description(&self) -> &'static str {
+        "Create Phase 2 ext_pending_spends reservation shim table."
+    }
+}
+
+impl RusqliteMigration for Phase2ReservationShimMigration {
+    type Error = WalletMigrationError;
+
+    fn up(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), Self::Error> {
+        transaction.execute_batch(
+            "CREATE TABLE IF NOT EXISTS ext_pending_spends (
+                nullifier BLOB PRIMARY KEY,
+                note_id INTEGER REFERENCES ironwood_received_notes(id) ON DELETE SET NULL,
+                txid BLOB NOT NULL,
+                created_at INTEGER NOT NULL,
+                expiry_height INTEGER NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('reserved', 'broadcast', 'mined')),
+                owner_pid INTEGER NOT NULL,
+                heartbeat_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS ext_idx_pending_spends_txid
+                ON ext_pending_spends(txid);
+            CREATE INDEX IF NOT EXISTS ext_idx_pending_spends_state
+                ON ext_pending_spends(state);",
+        )?;
+        Ok(())
+    }
+}
+
+/// Phase 3 migration dropping the temporary `ext_pending_spends` table after switching
+/// to upstream `OutputLockStore` + `WalletWrite::store_transactions_to_be_sent`.
+struct Phase3DropPendingSpendsMigration;
+
+impl Migration<Uuid> for Phase3DropPendingSpendsMigration {
+    fn id(&self) -> Uuid {
+        ALPHA8_PHASE3_DROP_SHIM_MIGRATION_ID
+    }
+
+    fn dependencies(&self) -> HashSet<Uuid> {
+        [ALPHA8_PHASE2_SHIM_MIGRATION_ID].into_iter().collect()
+    }
+
+    fn description(&self) -> &'static str {
+        "Drop temporary Phase 2 ext_pending_spends reservation shim table."
+    }
+}
+
+impl RusqliteMigration for Phase3DropPendingSpendsMigration {
+    type Error = WalletMigrationError;
+
+    fn up(&self, transaction: &rusqlite::Transaction<'_>) -> Result<(), Self::Error> {
+        transaction.execute_batch(
+            "DROP INDEX IF EXISTS ext_idx_pending_spends_txid;
+             DROP INDEX IF EXISTS ext_idx_pending_spends_state;
+             DROP TABLE IF EXISTS ext_pending_spends;",
+        )?;
+        Ok(())
+    }
+}
+
 /// Returns the list of external `schemerz` migrations required by `alpha.8`.
 pub fn alpha8_external_migrations() -> Vec<Box<dyn RusqliteMigration<Error = WalletMigrationError>>>
 {
-    vec![Box::new(Alpha8ExternalSchemaMigration)]
+    vec![
+        Box::new(Alpha8ExternalSchemaMigration),
+        Box::new(Phase2ReservationShimMigration),
+        Box::new(Phase3DropPendingSpendsMigration),
+    ]
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -451,6 +537,11 @@ impl WalletStore {
         &self.path
     }
 
+    /// Returns the network parameters bound to this wallet store.
+    pub fn params(&self) -> &DynamicNetwork {
+        &self.params
+    }
+
     /// Constructs a borrowed `zcash_client_sqlite::WalletDb` view over this connection.
     pub fn wallet_db_mut(&mut self) -> BorrowedSqliteWalletDb<'_> {
         UpstreamWalletDb::from_connection(
@@ -471,8 +562,21 @@ impl WalletStore {
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::wallet_db::WalletDb as LegacyWalletDb;
     use tempfile::tempdir;
+
+    /// Builds a minimal pre-alpha.8 custom-schema database (legacy `wallet_metadata` with
+    /// `schema_version = 3`) without using any removed legacy module.
+    fn create_legacy_alpha7_db(db_path: &Path) {
+        let conn = Connection::open(db_path).expect("open legacy db");
+        conn.execute_batch(
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT);
+             CREATE TABLE wallet_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+             INSERT INTO wallet_metadata (key, value) VALUES ('schema_version', '3');
+             CREATE TABLE scanned_blocks (height INTEGER PRIMARY KEY, hash BLOB, time INTEGER);
+             CREATE TABLE received_notes (id INTEGER PRIMARY KEY, value_zatoshis INTEGER);",
+        )
+        .expect("create legacy schema");
+    }
 
     #[test]
     fn test_wallet_store_fresh_open_and_idempotent_reopen() {
@@ -519,6 +623,7 @@ mod tests {
             assert!(table_exists("ext_ironwood_note_meta"));
             assert!(table_exists("ext_wallet_transactions"));
             assert!(table_exists("ext_tx_fetch_queue"));
+            assert!(!table_exists("ext_pending_spends"));
         }
 
         // Re-open must be idempotent
@@ -606,10 +711,7 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         let db_path = dir.path().join("legacy_alpha.db");
 
-        {
-            let _legacy = LegacyWalletDb::open_or_create(&db_path, "regtest", "fp_legacy", Some(1))
-                .expect("create legacy db");
-        }
+        create_legacy_alpha7_db(&db_path);
 
         let before_bytes = fs::read(&db_path).expect("read legacy db before");
         assert!(!before_bytes.is_empty());

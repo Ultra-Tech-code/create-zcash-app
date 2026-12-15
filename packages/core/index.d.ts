@@ -14,8 +14,12 @@ export declare class WalletHandle {
   /**
    * Opens or initializes a wallet database file with strict 0700/0600 permissions,
    * WAL mode, busy_timeout=5000ms, and starts background proving key warm-up.
+   *
+   * Rejects pre-0.1.0-alpha.8 databases with `[LEGACY_WALLET_DB]` without modifying them.
+   * When `is_watch_only` is `true`, imports the UFVK as `AccountPurpose::ViewOnly`;
+   * when omitted or `false`, imports as `AccountPurpose::Spending { derivation: None }`.
    */
-  static open(dbPath: string, networkStr: string, ufvkStr: string, accountId?: string | undefined | null, birthday?: number | undefined | null): WalletHandle
+  static open(dbPath: string, networkStr: string, ufvkStr: string, accountId?: string | undefined | null, birthday?: number | undefined | null, isWatchOnly?: boolean | undefined | null): WalletHandle
   /** Returns the Unified Full Viewing Key string for this wallet. */
   get ufvk(): string
   /** Returns the network string for this wallet. */
@@ -34,7 +38,10 @@ export declare class WalletHandle {
   markBroadcast(txid: Buffer): number
   /** Marks an in-flight reservation as broadcast to the network, re-keying from a reservation_id. */
   markBroadcastWithReservation(txid: Buffer, reservationId: Buffer): number
-  /** Refreshes the heartbeat timestamp of an active in-flight reservation to prevent stale timeout. */
+  /**
+   * Extends the active OutputLockStore lock owned by reservationId to chain_tip + 4 blocks
+   * (there is no wall-clock heartbeat); returns the number of locks held or 0 if absent/expired.
+   */
   refreshHeartbeat(reservationId: Buffer): number
   /** Asynchronously builds, proves, signs, and serializes a V6 Ironwood transaction in a background worker thread. */
   buildAndProveTransaction(req: JsBuildTransactionRequest): Promise<unknown>
@@ -72,6 +79,12 @@ export declare class WalletHandle {
    * tree size and root, it returns Ok with `already_initialized: true`.
    */
   initTreeFrontier(height: number, frontierHex: string, expectedTreeSize: number, blockHash?: Buffer | undefined | null): JsTreeFrontierInitResult
+  /**
+   * Seeds Ironwood plus optional Sapling and Orchard commitment tree frontiers at height B - 1
+   * from `GetTreeState(B - 1)` and `CompactBlock(B - 1).chainMetadata` so cold-start sync on
+   * testnet/mainnet satisfies `zcash_client_sqlite::put_blocks` continuity across all three pools.
+   */
+  initChainTreeState(req: JsInitChainTreeStateRequest): JsTreeFrontierInitResult
 }
 
 /**
@@ -215,6 +228,17 @@ export interface JsDecryptedTransactionResult {
   consensusBranchId: string
   incoming: Array<JsDecryptedActionIncoming>
   outgoing: Array<JsDecryptedActionOutgoing>
+}
+
+export interface JsInitChainTreeStateRequest {
+  height: number
+  ironwoodFrontierHex: string
+  expectedIronwoodTreeSize: number
+  saplingFrontierHex?: string
+  expectedSaplingTreeSize?: number
+  orchardFrontierHex?: string
+  expectedOrchardTreeSize?: number
+  blockHash?: Buffer
 }
 
 export interface JsPersistedTransaction {
