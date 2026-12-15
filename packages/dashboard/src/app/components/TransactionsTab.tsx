@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { LegacyWalletDbNotice, parseLegacyWalletDbError } from '../legacy-wallet-db';
 
 interface TransactionsTabProps {
   notes?: any[];
@@ -47,14 +48,20 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [legacyDbNotice, setLegacyDbNotice] = useState<LegacyWalletDbNotice | null>(null);
 
   const fetchActivity = useCallback(async () => {
     try {
       // 1. Fetch transactions (uses server-side session cookie automatically)
       const txRes = await fetch(`/api/transactions?network=${network}&preset=${preset}&account=${account}&limit=100`);
       const txData = await txRes.json();
+      const txLegacy = parseLegacyWalletDbError(txData.error);
       if (txData.success) {
         setTransactions(txData.transactions || []);
+        setError(null);
+      } else if (txLegacy) {
+        setTransactions([]);
+        setError(null);
       } else {
         setError(txData.error || 'Failed to fetch transactions');
       }
@@ -62,9 +69,11 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
       // 2. Fetch sync status
       const syncRes = await fetch(`/api/sync/status?network=${network}&account=${account}&preset=${preset}`);
       const syncData = await syncRes.json();
+      const syncLegacy = syncData.success ? null : parseLegacyWalletDbError(syncData.error);
       if (syncData.success) {
         setSyncStatus(syncData);
       }
+      setLegacyDbNotice(txLegacy || syncLegacy || null);
     } catch (err: any) {
       setError(err?.message || 'Error connecting to activity endpoints');
     } finally {
@@ -220,6 +229,24 @@ export const TransactionsTab: React.FC<TransactionsTabProps> = ({
           </div>
         )}
       </div>
+
+      {/* Legacy wallet database banner */}
+      {legacyDbNotice && (
+        <div
+          id="legacy-wallet-db-banner"
+          style={{
+            padding: '0.75rem 1rem',
+            background: 'var(--alert-warning-bg)',
+            border: '1px solid var(--alert-warning-border)',
+            borderRadius: '8px',
+            color: 'var(--alert-warning-text, var(--text-primary))',
+            fontSize: '0.85rem',
+            lineHeight: '1.5',
+          }}
+        >
+          ⚠️ <strong>Legacy wallet database:</strong> {legacyDbNotice.message}
+        </div>
+      )}
 
       {/* Error state banner */}
       {error && (
