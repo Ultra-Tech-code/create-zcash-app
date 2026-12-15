@@ -1390,7 +1390,16 @@ exit 0
       assert.ok(readme.includes('http://localhost:3000'), 'README must mention http://localhost:3000');
       assert.ok(readme.includes('http://localhost:3050'), 'README must mention http://localhost:3050');
       assert.ok(readme.includes('npx zcash-dev info'), 'README must mention zcash-dev inspection commands');
-      assert.ok(readme.includes('git clone https://github.com/Ultra-Tech-code/create-zcash-app.git'), 'README must mention monorepo clone steps for dashboard');
+      assert.ok(
+        readme.includes('For contributors cloning the create-zcash-app repository (not scaffolded apps)'),
+        'README must clearly label the monorepo-contributor dashboard note'
+      );
+      const dashboardSection = readme.slice(readme.indexOf('## Developer Dashboard'));
+      const beforeContributorNote = dashboardSection.split('For contributors cloning')[0];
+      assert.ok(
+        !beforeContributorNote.includes('pnpm --filter @zcash-app/dashboard run dev'),
+        'Scaffolded README must not tell app users to run the monorepo-only dashboard command'
+      );
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
     }

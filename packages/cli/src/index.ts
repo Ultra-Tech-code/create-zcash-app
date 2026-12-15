@@ -832,14 +832,14 @@ ${
 
 The full interactive Developer Dashboard runs on port **3050** (\`pnpm dashboard\`), leaving port **3000** for your application. It provides real-time visibility into multi-pool balances, live block sync, diversified addresses, and note trial decryption.
 
-To run the Developer Dashboard from monorepo source:
+Start it from your project root:
 \`\`\`bash
-git clone https://github.com/Ultra-Tech-code/create-zcash-app.git
-cd create-zcash-app
-pnpm install && pnpm build
-pnpm --filter @zcash-app/dashboard run dev
+pnpm dashboard
+# or: npx zcash-dev dashboard
 \`\`\`
 The dashboard will open at [http://localhost:3050](http://localhost:3050).
+
+> **For contributors cloning the create-zcash-app repository (not scaffolded apps):** to run the dashboard from monorepo source, run \`pnpm install && pnpm build\` in the repository root, then \`pnpm --filter @zcash-app/dashboard run dev\`.
 `;
     fs.writeFileSync(path.join(targetDir, 'README.md'), readmeContent);
     writtenFiles.push('README.md');
