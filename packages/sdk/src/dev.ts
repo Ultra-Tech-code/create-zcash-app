@@ -1,8 +1,13 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { WalletHandle } from '@zcash-app/core';
 import { Account, TxResult } from './types.js';
 import { ZcashClient } from './client.js';
 import { accountFromMnemonic } from './keys.js';
 import { KNOWN_TEST_MNEMONICS } from './constants.js';
-import { quoteFee } from './send.js';
+import { quoteFee, send } from './send.js';
+import { syncWallet } from './sync.js';
 
 export namespace dev {
   export const fixtures = {
@@ -53,6 +58,58 @@ export namespace dev {
     const data: any = await res.json();
     if (data.error) {
       throw new Error(`Zebra mining JSON-RPC error: ${data.error.message || JSON.stringify(data.error)}`);
+    }
+  }
+
+  export interface FundFromMinerDeps {
+    openWalletFn?: typeof WalletHandle.open;
+    syncWalletFn?: typeof syncWallet;
+    sendFn?: typeof send;
+  }
+
+  /**
+   * Funds a regtest address from the Account 0 test miner balance using the same
+   * temporary-wallet sync + send pipeline as `zcash-dev fund`. Works with every
+   * regtest indexer stack (lightwalletd, zaino, full) and needs no Zallet.
+   */
+  export async function fundFromMiner(
+    client: ZcashClient,
+    to: string,
+    value: bigint,
+    deps?: FundFromMinerDeps
+  ): Promise<TxResult> {
+    if (client.config.network !== 'regtest') {
+      throw new Error('fund is only available on regtest');
+    }
+
+    const minerAccount = accountFromMnemonic(KNOWN_TEST_MNEMONICS[0], 0, 'regtest');
+    const openFn = deps?.openWalletFn ?? ((...args: Parameters<typeof WalletHandle.open>) => WalletHandle.open(...args));
+    const syncFn = deps?.syncWalletFn ?? syncWallet;
+    const sendFn = deps?.sendFn ?? send;
+
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcash-dev-fund-'));
+    const dbPath = path.join(tempDir, 'wallet.db');
+    try {
+      const wallet = openFn(
+        dbPath,
+        'regtest',
+        minerAccount.getUnifiedFullViewingKey(),
+        'miner0',
+        0
+      );
+      await syncFn(client, wallet);
+      const result = await sendFn({
+        client,
+        wallet,
+        from: minerAccount,
+        to,
+        amount: value,
+      });
+      return { txid: result.txid, fee: result.fee };
+    } finally {
+      try {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      } catch {}
     }
   }
 
