@@ -185,7 +185,7 @@ gRPC clients in `@zcash-app/sdk` use HTTP/2 transport and expect bare `host:port
 
 ### Symptom
 Opening a wallet database from `0.1.0-alpha.7` or an earlier release fails with an error that starts with `[LEGACY_WALLET_DB]`:
-```text
+```console
 [LEGACY_WALLET_DB] Wallet database at "<path>" uses the pre-0.1.0-alpha.8 custom SQLite schema (schema_version=<ver>) and cannot be migrated in place. Your existing database file has not been modified or deleted. Back up or remove "<path>" (along with "<path>-wal" and "<path>-shm" if present) and restart sync to rebuild wallet state from your seed/UFVK and birthday height (on regtest, run: npx zcash-dev regtest wipe --yes).
 ```
 
