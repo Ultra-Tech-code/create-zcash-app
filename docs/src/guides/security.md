@@ -34,8 +34,9 @@ const depositAddress = account.getUnifiedAddress(orderNumber);
 ## 2. On-Disk Key Storage Policies
 
 ### Testnet vs. Mainnet Policies
-- **Regtest / Testnet**: For rapid local development, the scaffolder can write keys into `.env.local`.
-- **Mainnet (Never on Disk by Default)**: The scaffolder strictly refuses to write mainnet private spending keys to disk by default.
+- **Regtest**: The scaffolder defaults to **Generate** (new mnemonic) and writes the mnemonic to `.env.local` (mode `0600`). The file starts with a loud warning that `ZCASH_MNEMONIC` is a spending secret.
+- **Testnet (Watch-Only Default)**: The scaffolder defaults to **UFVK** (watch-only). **Generate** is still selectable but is never the default and requires typing `I UNDERSTAND THE RISKS` interactively. Any `.env.local` that contains a mnemonic starts with the same spending-secret warning, and every `.env.example` carries the warning too.
+- **Mainnet (Watch-Only Default, Never on Disk by Default)**: The scaffolder defaults to **UFVK** (watch-only) and strictly refuses to write mainnet private spending keys to disk by default. Selecting **Generate** on mainnet always requires typing `I UNDERSTAND THE RISKS`.
   - **Code Enforcement**: Implemented in [`packages/cli/src/index.ts`](https://github.com/Ultra-Tech-code/create-zcash-app/blob/main/packages/cli/src/index.ts#L408-L433).
   - When `--network mainnet` is selected, `shouldWriteKeyToDisk` is set to `false`. Private keys must be injected via runtime environment variables (`ZCASH_MNEMONIC`) or a dedicated secret manager (e.g. AWS Secrets Manager, HashiCorp Vault).
   - To override this guard, an operator must supply `--allow-mainnet-key-on-disk` and explicitly type `"I UNDERSTAND THE RISKS"` in the interactive prompt.
