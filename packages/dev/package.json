@@ -29,7 +29,8 @@
   ],
   "files": [
     "dist",
-    "docker"
+    "docker",
+    "!docker/spikes"
   ],
   "scripts": {
     "build": "tsc",
