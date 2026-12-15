@@ -4,10 +4,11 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
-## [0.1.0-alpha.8]
+## [0.1.0-alpha.8] - 2026-12-15
 
 ### Breaking
 - **Wallet database format changed.** `@zcash-app/core` now uses the `zcash_client_sqlite 0.23.0` schema. Wallet databases from `0.1.0-alpha.7` and earlier are rejected on open with a `[LEGACY_WALLET_DB]` error and are left untouched on disk. There is no in-place migration: back up or delete the old database (and `-wal` / `-shm` files) and rescan from the birthday height. The SDK wraps this error as `LegacyWalletDbError`. (#37, #40)
+- **Non-interactive testnet/mainnet scaffolds without --key-source now default to UFVK (watch-only) instead of none, and fail with `No UFVK provided for watch-only configuration.` unless --ufvk or ZCASH_UFVK is provided.** (#41)
 
 ### Changed
 - **Wallet storage, scanning and locking moved to `zcash_client_sqlite 0.23.0`.** `WalletHandle` now runs on `zcash_client_sqlite` through `wallet_store.rs` with `ext_*` side tables. Storage, scanning and locking use `zcash_client_sqlite`; the transaction builder (`transaction.rs`) and side tables remain ours. The six legacy custom wallet modules (`schema.rs`, `wallet_db.rs`, `scanner.rs`, `shard_store.rs`, `spendable.rs`, `pending_spends.rs`) were deleted. (#36, #37, #40)
