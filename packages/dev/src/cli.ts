@@ -21,6 +21,7 @@ import {
 import {
   loadProjectEnv,
   applyProjectEnv,
+  parseEnvContent,
   formatZec,
   parseZecToZatoshis,
 } from './env';
@@ -73,6 +74,125 @@ const REMOTE_ENDPOINTS: Record<string, string> = {
   testnet: 'testnet.zec.rocks:443',
   mainnet: 'zec.rocks:443',
 };
+
+const LOCAL_REGTEST_ZEBRA_RPC = 'http://127.0.0.1:39232';
+
+export interface SwitchEnvPlanOptions {
+  targetNetwork: string;
+  connectionMode: 'local' | 'remote';
+  endpoint: string;
+}
+
+export interface SwitchEnvPlan {
+  content: string;
+  previousNetwork: string | null;
+  networkChanged: boolean;
+  hadMnemonic: boolean;
+  birthdayCommented: boolean;
+  zebraRpcDisabled: boolean;
+}
+
+function envLineKey(line: string): string | null {
+  const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/);
+  return match ? match[1] : null;
+}
+
+/**
+ * Updates only the keys that must change for a network switch. Every other line, including
+ * comments and the mnemonic warning header, is preserved verbatim.
+ */
+export function planSwitchEnvLocal(
+  existingContent: string | null,
+  options: SwitchEnvPlanOptions
+): SwitchEnvPlan {
+  const active = existingContent ? parseEnvContent(existingContent) : {};
+  const previousNetwork = active.ZCASH_NETWORK ? active.ZCASH_NETWORK.trim().toLowerCase() : null;
+  const networkChanged = previousNetwork !== null && previousNetwork !== options.targetNetwork;
+  const hadMnemonic = Boolean(active.ZCASH_MNEMONIC && active.ZCASH_MNEMONIC.trim().length > 0);
+  const isRemoteNonRegtest = options.targetNetwork !== 'regtest' && options.connectionMode === 'remote';
+
+  const lines = existingContent === null
+    ? ['# create-zcash-app environment config']
+    : existingContent.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+
+  const required: Record<string, string> = {
+    ZCASH_NETWORK: `ZCASH_NETWORK=${options.targetNetwork}`,
+    ZCASH_CONNECTION_MODE: `ZCASH_CONNECTION_MODE=${options.connectionMode}`,
+    ZCASH_ENDPOINT: `ZCASH_ENDPOINT=${options.endpoint}`,
+  };
+  const found = new Set<string>();
+  let birthdayCommented = false;
+  let zebraRpcDisabled = false;
+
+  const nextLines = lines.map((line) => {
+    const key = envLineKey(line);
+    const trimmed = line.trim();
+    if (!key || trimmed.startsWith('#')) return line;
+
+    if (key === 'ZCASH_NETWORK' || key === 'ZCASH_CONNECTION_MODE' || key === 'ZCASH_ENDPOINT') {
+      found.add(key);
+      return required[key];
+    }
+    if (key === 'ZCASH_ZEBRA_RPC') {
+      found.add(key);
+      if (options.targetNetwork === 'regtest') {
+        return `ZCASH_ZEBRA_RPC=${LOCAL_REGTEST_ZEBRA_RPC}`;
+      }
+      if (isRemoteNonRegtest) {
+        zebraRpcDisabled = true;
+        return `# ${trimmed} # disabled for remote ${options.targetNetwork} indexer; tx, block, supply, info need a local Zebra`;
+      }
+      return line;
+    }
+    if (key === 'ZCASH_BIRTHDAY') {
+      found.add(key);
+      if (networkChanged) {
+        birthdayCommented = true;
+        const value = active.ZCASH_BIRTHDAY ?? '';
+        return `# ZCASH_BIRTHDAY=${value} # network changed ${previousNetwork} -> ${options.targetNetwork}; set a birthday for ${options.targetNetwork}`;
+      }
+      return line;
+    }
+    return line;
+  });
+
+  for (const key of ['ZCASH_NETWORK', 'ZCASH_CONNECTION_MODE', 'ZCASH_ENDPOINT']) {
+    if (!found.has(key)) nextLines.push(required[key]);
+  }
+  if (!found.has('ZCASH_ZEBRA_RPC')) {
+    if (options.targetNetwork === 'regtest') {
+      nextLines.push(`ZCASH_ZEBRA_RPC=${LOCAL_REGTEST_ZEBRA_RPC}`);
+    } else if (isRemoteNonRegtest) {
+      zebraRpcDisabled = true;
+      nextLines.push(`# ZCASH_ZEBRA_RPC= # disabled for remote ${options.targetNetwork} indexer; tx, block, supply, info need a local Zebra`);
+    }
+  }
+  if (networkChanged && !found.has('ZCASH_BIRTHDAY')) {
+    birthdayCommented = true;
+    nextLines.push(`# ZCASH_BIRTHDAY= # network changed ${previousNetwork} -> ${options.targetNetwork}; set a birthday for ${options.targetNetwork}`);
+  }
+
+  return {
+    content: nextLines.join('\n') + '\n',
+    previousNetwork,
+    networkChanged,
+    hadMnemonic,
+    birthdayCommented,
+    zebraRpcDisabled,
+  };
+}
+
+export function createEnvLocalBackup(envPath: string, now: Date = new Date()): string {
+  const stamp = now.toISOString().replace(/[:.]/g, '-');
+  let backupPath = `${envPath}.bak-${stamp}`;
+  let counter = 1;
+  while (fs.existsSync(backupPath)) {
+    backupPath = `${envPath}.bak-${stamp}-${counter++}`;
+  }
+  fs.copyFileSync(envPath, backupPath);
+  fs.chmodSync(backupPath, 0o600);
+  return backupPath;
+}
 
 const program = new Command();
 
@@ -827,6 +947,7 @@ program
   .argument('[target-network]', 'Target network: regtest, testnet, or mainnet')
   .option('--remote', 'Use remote public indexer')
   .option('--local', 'Use local Z3 node on 127.0.0.1:8137')
+  .option('-y, --yes', 'Confirm switching to mainnet when ZCASH_MNEMONIC is present')
   .action(async (targetNetworkArg, options) => {
     let targetNetwork = targetNetworkArg;
 
@@ -884,16 +1005,52 @@ program
       }
     }
 
-    // Update .env.local if present
     const envPath = path.resolve(process.cwd(), '.env.local');
     const configPath = path.resolve(process.cwd(), 'zcash.config.json');
+    const existingEnv = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : null;
+    const existingActive = existingEnv ? parseEnvContent(existingEnv) : {};
+    const hadMnemonic = Boolean(
+      existingActive.ZCASH_MNEMONIC && existingActive.ZCASH_MNEMONIC.trim().length > 0
+    );
 
-    const envContent = `# create-zcash-app environment config
-ZCASH_NETWORK=${targetNetwork}
-ZCASH_CONNECTION_MODE=${connectionMode}
-ZCASH_ENDPOINT=${endpoint}
-`;
-    fs.writeFileSync(envPath, envContent);
+    if (targetNetwork === 'mainnet' && hadMnemonic) {
+      console.warn('\n⚠️  WARNING: ZCASH_MNEMONIC is present in .env.local and you are switching to MAINNET.');
+      console.warn('⚠️  This mnemonic controls real funds. The switch keeps your existing .env.local intact');
+      console.warn('⚠️  (and its 0600 backup) and does not copy the mnemonic into any new file.');
+      console.warn('⚠️  Only continue if you understand the risk.\n');
+      if (!options.yes) {
+        if (!process.stdin.isTTY) {
+          console.error('Refusing to switch to mainnet with ZCASH_MNEMONIC without confirmation. Re-run with --yes to continue.');
+          process.exit(1);
+        }
+        const confirm = await prompts({
+          type: 'text',
+          name: 'confirm',
+          message: 'Type "I UNDERSTAND THE RISKS" to keep this mnemonic and switch to mainnet:',
+        });
+        if (confirm.confirm !== 'I UNDERSTAND THE RISKS') {
+          console.error('Switch aborted: confirmation did not match.');
+          process.exit(1);
+        }
+      }
+    }
+
+    const plan = planSwitchEnvLocal(existingEnv, {
+      targetNetwork,
+      connectionMode,
+      endpoint,
+    });
+
+    // Back up the existing file before any rewrite. The backup is owner-only (0600).
+    let backupPath: string | null = null;
+    if (existingEnv !== null) {
+      backupPath = createEnvLocalBackup(envPath);
+    }
+
+    fs.writeFileSync(envPath, plan.content, { mode: 0o600 });
+    try {
+      fs.chmodSync(envPath, 0o600);
+    } catch {}
 
     // Update zcash.config.json
     let configData: any = {};
@@ -912,6 +1069,17 @@ ZCASH_ENDPOINT=${endpoint}
     console.log(`   Connection Mode: ${connectionMode}`);
     console.log(`   Endpoint:        ${endpoint}`);
     console.log(`   Updated files:   .env.local, zcash.config.json`);
+    if (backupPath) {
+      console.log(`   Backup:          ${path.basename(backupPath)} (mode 0600)`);
+    }
+    if (plan.networkChanged && plan.birthdayCommented) {
+      console.log(`\nℹ️  ZCASH_BIRTHDAY was commented out because the network changed from ${plan.previousNetwork} to ${targetNetwork}.`);
+      console.log(`   Set a birthday for ${targetNetwork} before syncing. A copy is kept in the backup.`);
+    }
+    if (plan.zebraRpcDisabled) {
+      console.log('\nℹ️  ZCASH_ZEBRA_RPC was disabled because this remote indexer has no local Zebra.');
+      console.log('   These commands need a local Zebra and will not work with a remote indexer: tx, block, supply, info.');
+    }
     console.log(`\nThe developer dashboard will automatically reflect the ${targetNetwork} network.\n`);
   });
 
