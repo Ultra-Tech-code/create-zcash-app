@@ -12,7 +12,7 @@ Measurements below were taken on **2026-12-16** on an **Apple M3 Pro (arm64)** r
 - Run `zcash-dev switch testnet --remote` to update those keys. The command keeps your other keys, comments, and mnemonic warning header, and writes a `.env.local.bak-<UTC timestamp>` backup with mode `0600` first.
 - On a network change, `ZCASH_BIRTHDAY` is commented out. Set a birthday for the new network before syncing. A copy stays in the backup.
 - On a remote network, a localhost `ZCASH_ZEBRA_RPC` value is commented out with a note.
-- Testnet needs testnet ZEC (TAZ). Get TAZ from a public community faucet such as `https://faucet.zecpages.com` or the Zcash community Discord testnet faucet. Mainnet needs real ZEC.
+- Testnet needs testnet ZEC (TAZ). Faucet availability changes; see the ZecHub faucets page (`https://zechub.wiki/using-zcash/faucets`) for current testnet faucets. Mainnet needs real ZEC.
 
 ### What does not change
 
