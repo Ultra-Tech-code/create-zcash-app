@@ -4,6 +4,29 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-16
+
+### Changed / Breaking
+- **`dev.faucet` requires an explicit URL.** Removed the `http://127.0.0.1:3000/faucet` default; callers must pass `ztapUrl` or set `ZCASH_FAUCET_URL` (breaking for anyone relying on the old default). (#44)
+
+### Security
+- **Next.js 16.5.2 upgrade.** Updated `next` and `eslint-config-next` from `16.4.x` (`16.4.6` in #43, `16.5.2` in #44) in `@zcash-app/dashboard` and the scaffolded template (`packages/cli/template/package.json.tmpl`), resolving 8 advisories: `GHSA-4f2j-f7g9-g3gf`, `GHSA-rq6j-fh97-5944`, `GHSA-88fg-wmqf-r2vf`, `GHSA-8887-pcm3-cj28`, `GHSA-7v27-pfr2-q832`, `GHSA-v7pf-f7p7-pj9g`, `GHSA-v3w4-h9c5-whmh`, `GHSA-ccxq-p9j9-rxm5`. Users of apps scaffolded by `0.1.0-alpha.8` or earlier should update `next` to `16.5.2` in their own project. (#43, #44)
+
+### Fixed
+- **Dashboard `Fund` across all regtest stacks.** Extracted miner-account funding into a shared `@zcash-app/sdk` helper (`dev.fundFromMiner`) so dashboard `/api/fund` works on `lightwalletd`, `zaino`, and `full` stacks. (#43)
+- **Dashboard legacy wallet DB notice.** Maps `[LEGACY_WALLET_DB]` errors to one actionable notice showing the exact database path and manual recovery steps without modifying files on disk. (#43)
+- **`zcash-dev switch` `.env.local` preservation and safety.** Preserves existing `ZCASH_MNEMONIC`, `ZCASH_UFVK`, `ZCASH_BIRTHDAY`, `ZCASH_ACCOUNT_INDEX`, comments, and unrelated keys; writes a mode-`0600` `.env.local.bak-<UTC>` backup (and appends `.env.local.bak-*` to `.gitignore` when missing); and requires `--yes` (or interactive confirmation) when switching to mainnet with a mnemonic. (#44)
+- **Scaffolded compose image pins.** Pinned Zebra and lightwalletd images in scaffolded Docker Compose files to the same tag+digest as the dev stacks (`STACK_IMAGES`). (#44)
+- **Mnemonic word-count docs.** Aligned documentation with actual generators (`generateMnemonic()` returns 12 words, the scaffolder writes 24 words, and import accepts 12 or 24). (#44)
+- **Scaffolded README dashboard command.** Updated scaffolded `README.md` to instruct app users to run `pnpm dashboard`. (#43)
+
+### Added
+- **Requirements and data-use guide.** Added `docs/src/guides/requirements-and-data-use.md` documenting regtest resource usage and remote testnet sync transfer sizes. (#44)
+
+### Known Issues
+- **NU8 not yet supported.** NU8 (v7 transactions) is not yet supported; mainnet NU8 activates at block 3,685,000 around 2026-12-17 03:22 UTC (per the Zebra 8.0.0 announcement). On networks where NU8 is active, `send()` and the chain identity check fail closed with a consensus-branch error while sync and read-only use continue to work.
+- **Scaffolded `zaino` image not digest-pinned.** `STACK_IMAGES.zainoStack` and `STACK_IMAGES.zainoTestnet` use registry tags without a digest. (#44)
+
 ## [0.1.0-alpha.8] - 2026-12-15
 
 ### Breaking
