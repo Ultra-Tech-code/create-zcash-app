@@ -182,7 +182,7 @@ export default function Dashboard() {
       const res = await fetch('/api/fund', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address: accountData.unifiedAddress, amount: '1.0', endpoint }),
+        body: JSON.stringify({ address: accountData.unifiedAddress, amount: '1.0', endpoint, preset: activePreset }),
       });
       const data = await res.json();
       if (data.success) {

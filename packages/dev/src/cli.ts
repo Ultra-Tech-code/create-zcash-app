@@ -448,30 +448,13 @@ export async function executeFund(
 
   const defaultPort = stack === 'zaino' ? '38137' : '39067';
   const effectiveEndpoint = options.endpoint || env.ZCASH_ENDPOINT || `127.0.0.1:${defaultPort}`;
-  const minerAccount = accountFromMnemonic(KNOWN_TEST_MNEMONICS[0], 0, 'regtest');
   const client = deps?.client ?? createClient({ endpoint: effectiveEndpoint, network: 'regtest' });
-  const openFn = deps?.openWalletFn ?? ((...args: Parameters<typeof WalletHandle.open>) => WalletHandle.open(...args));
-  const syncFn = deps?.syncWalletFn ?? syncWallet;
-  const sendFn = deps?.sendFn ?? send;
-
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcash-dev-fund-'));
-  const dbPath = path.join(tempDir, 'wallet.db');
   let result;
   try {
-    const wallet = openFn(
-      dbPath,
-      'regtest',
-      minerAccount.getUnifiedFullViewingKey(),
-      'miner0',
-      0
-    );
-    await syncFn(client, wallet);
-    result = await sendFn({
-      client,
-      wallet,
-      from: minerAccount,
-      to: options.address,
-      amount: zatoshis,
+    result = await dev.fundFromMiner(client, options.address, zatoshis, {
+      openWalletFn: deps?.openWalletFn,
+      syncWalletFn: deps?.syncWalletFn,
+      sendFn: deps?.sendFn,
     });
   } catch (err: any) {
     const msg = err.message || String(err);
@@ -485,9 +468,6 @@ export async function executeFund(
     if (!deps?.client) {
       await client.close().catch(() => {});
     }
-    try {
-      fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch {}
   }
 
   return {
