@@ -769,7 +769,7 @@ Configuration is managed via environment variables in \`.env.local\` (local over
 - \`ZCASH_ZEBRA_RPC\`: The HTTP JSON-RPC endpoint for Zebra (\`http://host:port\`).
 - \`ZCASH_BIRTHDAY\`: Earliest block height to scan. Set to your account creation block to speed up balance scans.
 - \`ZCASH_ACCOUNT_INDEX\`: BIP-44 account index (defaults to \`0\`).
-- \`ZCASH_MNEMONIC\`: 24-word BIP-39 recovery phrase (grants full spend authority). This is a spending secret: never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
+- \`ZCASH_MNEMONIC\`: BIP-39 recovery phrase, 12 or 24 words (grants full spend authority). The scaffolder generates a 24-word phrase; \`generateMnemonic()\` in the SDK returns 12 words, and importing accepts either 12- or 24-word phrases. This is a spending secret: never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
 - \`ZCASH_UFVK\`: Unified Full Viewing Key (\`uview...\`) for watch-only balance inspection without spending authority.
 
 - **Key source defaults**: regtest defaults to a newly generated mnemonic; testnet and mainnet default to watch-only UFVK.
