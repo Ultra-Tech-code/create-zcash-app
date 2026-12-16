@@ -53,6 +53,11 @@ describe('zcash-dev switch .env.local handling', () => {
     try {
       const run = runSwitch(dir, ['testnet', '--remote']);
       assert.strictEqual(run.status, 0, `switch failed: ${run.stderr}\n${run.stdout}`);
+      assert.ok(
+        fs.readFileSync(path.join(dir, '.gitignore'), 'utf8').includes('.env.local.bak-*\n'),
+        'missing .gitignore gets the backup pattern appended'
+      );
+      assert.ok(run.stdout.includes('Added .env.local.bak-*'), 'one line printed when .gitignore is updated');
 
       const env = fs.readFileSync(path.join(dir, '.env.local'), 'utf8');
       assert.ok(env.startsWith('# WARNING: ZCASH_MNEMONIC is a SPENDING SECRET.\n'), 'mnemonic warning header preserved');
@@ -80,6 +85,60 @@ describe('zcash-dev switch .env.local handling', () => {
       assert.match(files[0], /^\.env\.local\.bak-\d{4}-\d{2}-\d{2}T.*Z/);
       assert.strictEqual(fs.readFileSync(backup, 'utf8'), ORIGINAL_ENV, 'backup equals original file');
       assert.strictEqual(fs.statSync(backup).mode & 0o777, 0o600, 'backup mode is 0600');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves an existing .gitignore untouched when it already ignores backup files', () => {
+    const dir = makeProject();
+    const gitignorePath = path.join(dir, '.gitignore');
+    const originalGitignore = '# keep\nnode_modules/\n.env.local\n.env.local.bak-*\n';
+    fs.writeFileSync(gitignorePath, originalGitignore);
+    try {
+      const run = runSwitch(dir, ['testnet', '--remote']);
+      assert.strictEqual(run.status, 0, `switch failed: ${run.stderr}\n${run.stdout}`);
+      assert.strictEqual(fs.readFileSync(gitignorePath, 'utf8'), originalGitignore, '.gitignore unchanged');
+      assert.ok(!run.stdout.includes('Added .env.local.bak-*'), 'no update line when already ignored');
+      assert.strictEqual(backups(dir).length, 1, 'backup created');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses to write a backup when .gitignore cannot be updated', () => {
+    const dir = makeProject();
+    const gitignorePath = path.join(dir, '.gitignore');
+    fs.writeFileSync(gitignorePath, 'node_modules/\n');
+    fs.chmodSync(gitignorePath, 0o444);
+    try {
+      const run = runSwitch(dir, ['testnet', '--remote']);
+      assert.notStrictEqual(run.status, 0, 'must exit non-zero');
+      assert.match(run.stderr + run.stdout, /Refusing to write backup/);
+      assert.match(run.stderr + run.stdout, /\.gitignore/);
+      assert.strictEqual(fs.readFileSync(path.join(dir, '.env.local'), 'utf8'), ORIGINAL_ENV, 'env file unchanged');
+      assert.strictEqual(backups(dir).length, 0, 'no backup written');
+    } finally {
+      try { fs.chmodSync(gitignorePath, 0o644); } catch {}
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses git check-ignore inside a git repository and appends the pattern when missing', () => {
+    const dir = makeProject();
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules/\n');
+    const init = spawnSync('git', ['init', '-q'], { cwd: dir, encoding: 'utf8' });
+    assert.strictEqual(init.status, 0, `git init failed: ${init.stderr}`);
+    try {
+      const run = runSwitch(dir, ['testnet', '--remote']);
+      assert.strictEqual(run.status, 0, `switch failed: ${run.stderr}\n${run.stdout}`);
+      assert.ok(
+        fs.readFileSync(path.join(dir, '.gitignore'), 'utf8').includes('.env.local.bak-*\n'),
+        'git project gets the backup pattern appended'
+      );
+      assert.ok(run.stdout.includes('Added .env.local.bak-*'), 'one line printed when .gitignore is updated');
+      const check = spawnSync('git', ['check-ignore', '-q', '--', backups(dir)[0]], { cwd: dir, encoding: 'utf8' });
+      assert.strictEqual(check.status, 0, 'backup path is ignored by git');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

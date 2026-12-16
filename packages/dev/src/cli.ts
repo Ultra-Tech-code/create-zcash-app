@@ -5,7 +5,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import net from 'net';
-import { spawn, execSync } from 'child_process';
+import { spawn, execSync, spawnSync } from 'child_process';
 import {
   createClient,
   dev,
@@ -180,6 +180,82 @@ export function planSwitchEnvLocal(
     birthdayCommented,
     zebraRpcDisabled,
   };
+}
+
+const BACKUP_IGNORE_PATTERN = '.env.local.bak-*';
+const BACKUP_IGNORE_PROBE = '.env.local.bak-check';
+
+function gitignoreContentIgnoresBackup(content: string, filename: string): boolean {
+  let ignored = false;
+  for (const rawLine of content.split(/\r?\n/)) {
+    let line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    let negated = false;
+    if (line.startsWith('!')) {
+      negated = true;
+      line = line.slice(1);
+    }
+    if (line.startsWith('/')) line = line.slice(1);
+    if (!line || line.endsWith('/')) continue;
+    if (line.includes('/')) continue;
+    const regexSource = line
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*')
+      .replace(/\?/g, '.');
+    if (new RegExp(`^${regexSource}$`).test(filename)) {
+      ignored = !negated;
+    }
+  }
+  return ignored;
+}
+
+export function isBackupPathIgnored(projectDir: string): boolean {
+  const gitProbe = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], {
+    cwd: projectDir,
+    encoding: 'utf8',
+  });
+  if (gitProbe.status === 0 && gitProbe.stdout.trim() === 'true') {
+    const check = spawnSync('git', ['check-ignore', '-q', '--', BACKUP_IGNORE_PROBE], {
+      cwd: projectDir,
+      encoding: 'utf8',
+    });
+    if (check.status === 0) return true;
+    if (check.status === 1) return false;
+    throw new Error(
+      `Could not verify whether ${BACKUP_IGNORE_PROBE} is ignored in ${projectDir}: ${check.stderr || check.error?.message || 'git check-ignore failed'}`
+    );
+  }
+  const gitignorePath = path.join(projectDir, '.gitignore');
+  if (!fs.existsSync(gitignorePath)) return false;
+  const content = fs.readFileSync(gitignorePath, 'utf8');
+  return gitignoreContentIgnoresBackup(content, BACKUP_IGNORE_PROBE);
+}
+
+export function ensureBackupIgnored(envPath: string): { updated: boolean; gitignorePath: string } {
+  const projectDir = path.dirname(envPath);
+  const gitignorePath = path.join(projectDir, '.gitignore');
+  if (isBackupPathIgnored(projectDir)) {
+    return { updated: false, gitignorePath };
+  }
+  try {
+    if (fs.existsSync(gitignorePath)) {
+      const existing = fs.readFileSync(gitignorePath, 'utf8');
+      const separator = existing.length === 0 || existing.endsWith('\n') ? '' : '\n';
+      fs.appendFileSync(gitignorePath, `${separator}${BACKUP_IGNORE_PATTERN}\n`);
+    } else {
+      fs.writeFileSync(gitignorePath, `${BACKUP_IGNORE_PATTERN}\n`);
+    }
+  } catch (err: any) {
+    throw new Error(
+      `Refusing to write backup: cannot update ${gitignorePath} to ignore ${BACKUP_IGNORE_PATTERN}: ${err.message}`
+    );
+  }
+  if (!isBackupPathIgnored(projectDir)) {
+    throw new Error(
+      `Refusing to write backup: ${gitignorePath} still does not ignore ${BACKUP_IGNORE_PATTERN}.`
+    );
+  }
+  return { updated: true, gitignorePath };
 }
 
 export function createEnvLocalBackup(envPath: string, now: Date = new Date()): string {
@@ -1044,6 +1120,15 @@ program
     // Back up the existing file before any rewrite. The backup is owner-only (0600).
     let backupPath: string | null = null;
     if (existingEnv !== null) {
+      try {
+        const ignore = ensureBackupIgnored(envPath);
+        if (ignore.updated) {
+          console.log(`ℹ️  Added ${BACKUP_IGNORE_PATTERN} to ${path.basename(ignore.gitignorePath)} so backup files cannot be committed.`);
+        }
+      } catch (err: any) {
+        console.error(`❌ ${err.message}`);
+        process.exit(1);
+      }
       backupPath = createEnvLocalBackup(envPath);
     }
 
