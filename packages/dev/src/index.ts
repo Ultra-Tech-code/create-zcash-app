@@ -46,4 +46,8 @@ export {
   resolveDashboardStrategy,
   DashboardStrategy,
   DashboardResolutionOptions,
+  planSwitchEnvLocal,
+  createEnvLocalBackup,
+  SwitchEnvPlanOptions,
+  SwitchEnvPlan,
 } from './cli';

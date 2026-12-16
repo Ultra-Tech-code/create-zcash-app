@@ -259,6 +259,7 @@ Switch project network (regtest | testnet | mainnet)
 | :--- | :--- | :--- |
 | `--remote` | Use remote public indexer | None |
 | `--local` | Use local Z3 node on 127.0.0.1:8137 | None |
+| `-y, --yes` | Confirm switching to mainnet when ZCASH_MNEMONIC is present | None |
 
 ---
 

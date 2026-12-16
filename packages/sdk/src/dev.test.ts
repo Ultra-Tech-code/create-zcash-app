@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { dev } from './dev.js';
 import type { ZcashClient } from './client.js';
@@ -46,5 +46,41 @@ describe('dev.fundFromMiner', () => {
     await expect(dev.fundFromMiner(client, 'utest1abc', 1n)).rejects.toThrow(
       'fund is only available on regtest'
     );
+  });
+});
+
+const ORIGINAL_FAUCET_URL = process.env.ZCASH_FAUCET_URL;
+
+afterEach(() => {
+  if (ORIGINAL_FAUCET_URL === undefined) {
+    delete process.env.ZCASH_FAUCET_URL;
+  } else {
+    process.env.ZCASH_FAUCET_URL = ORIGINAL_FAUCET_URL;
+  }
+});
+
+describe('dev.faucet', () => {
+  it('throws a clear error when no faucet URL is passed or configured', async () => {
+    delete process.env.ZCASH_FAUCET_URL;
+    await expect(dev.faucet('uregtest1example')).rejects.toThrow(/ztapUrl/);
+    await expect(dev.faucet('uregtest1example')).rejects.toThrow(/ZCASH_FAUCET_URL/);
+  });
+
+  it('uses an explicit ztapUrl option', async () => {
+    delete process.env.ZCASH_FAUCET_URL;
+    const result = await dev.faucet('uregtest1example', { ztapUrl: 'https://faucet.example/faucet' });
+    expect(result).toEqual({
+      status: 'open-url',
+      url: 'https://faucet.example/faucet?address=uregtest1example',
+    });
+  });
+
+  it('uses ZCASH_FAUCET_URL when ztapUrl is not passed', async () => {
+    process.env.ZCASH_FAUCET_URL = 'https://env-faucet.example/faucet';
+    const result = await dev.faucet('uregtest1example');
+    expect(result).toEqual({
+      status: 'open-url',
+      url: 'https://env-faucet.example/faucet?address=uregtest1example',
+    });
   });
 });

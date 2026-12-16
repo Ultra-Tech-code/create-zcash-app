@@ -5,8 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import { generateMnemonic, validateMnemonic, BIP39_WORDLIST } from './bip39';
 import { redactSecretUrl } from './redact';
+import { STACK_IMAGES } from './stack-images';
 
-export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST };
+export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST, STACK_IMAGES };
 
 export const REMOTE_ENDPOINTS = {
   regtest: '127.0.0.1:39067',
@@ -614,7 +615,7 @@ program
         if (regtestStack === 'zaino') {
           composeContent = `services:
   zebra:
-    image: zfnd/zebra:7.3.0
+    image: ${STACK_IMAGES.zebra}
     restart: unless-stopped
     ports:
       - "39232:18232"
@@ -629,7 +630,7 @@ program
       - ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND=2
 
   zaino:
-    image: zingodevops/zainod:latest
+    image: ${STACK_IMAGES.zainoStack}
     restart: unless-stopped
     depends_on:
       - zebra
@@ -641,7 +642,7 @@ program
         } else if (regtestStack === 'full') {
           composeContent = `services:
   zebra:
-    image: zfnd/zebra:7.3.0
+    image: ${STACK_IMAGES.zebra}
     restart: unless-stopped
     ports:
       - "39232:18232"
@@ -658,7 +659,7 @@ program
       - ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND=2
 
   zallet:
-    image: zodlinc/zallet@sha256:682ba6f9a9931ac25f6a2eb2218f39e0bf5295c3cbe4d8dfa3fc275c34559506
+    image: ${STACK_IMAGES.zallet}
     restart: unless-stopped
     depends_on:
       - zebra
@@ -666,7 +667,7 @@ program
       - "8182:28232"
 
   lightwalletd:
-    image: electriccoinco/lightwalletd:latest
+    image: ${STACK_IMAGES.lightwalletd}
     restart: unless-stopped
     depends_on:
       - zebra
@@ -687,7 +688,7 @@ program
           // default: lightwalletd
           composeContent = `services:
   zebra:
-    image: zfnd/zebra:7.3.0
+    image: ${STACK_IMAGES.zebra}
     restart: unless-stopped
     ports:
       - "39232:18232"
@@ -702,7 +703,7 @@ program
       - ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND=2
 
   lightwalletd:
-    image: electriccoinco/lightwalletd:latest
+    image: ${STACK_IMAGES.lightwalletd}
     restart: unless-stopped
     depends_on:
       - zebra
@@ -723,7 +724,7 @@ program
       } else {
         composeContent = `services:
   zebra:
-    image: zfnd/zebra:7.3.0
+    image: ${STACK_IMAGES.zebra}
     restart: unless-stopped
     ports:
       - "18232:18232"
@@ -731,7 +732,7 @@ program
       - NETWORK=${network}
 
   zaino:
-    image: zingodevops/zainod:0.10.0-no-tls
+    image: ${STACK_IMAGES.zainoTestnet}
     restart: unless-stopped
     ports:
       - "8137:8137"
@@ -769,7 +770,7 @@ Configuration is managed via environment variables in \`.env.local\` (local over
 - \`ZCASH_ZEBRA_RPC\`: The HTTP JSON-RPC endpoint for Zebra (\`http://host:port\`).
 - \`ZCASH_BIRTHDAY\`: Earliest block height to scan. Set to your account creation block to speed up balance scans.
 - \`ZCASH_ACCOUNT_INDEX\`: BIP-44 account index (defaults to \`0\`).
-- \`ZCASH_MNEMONIC\`: 24-word BIP-39 recovery phrase (grants full spend authority). This is a spending secret: never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
+- \`ZCASH_MNEMONIC\`: BIP-39 recovery phrase, 12 or 24 words (grants full spend authority). The scaffolder generates a 24-word phrase; \`generateMnemonic()\` in the SDK returns 12 words, and importing accepts either 12- or 24-word phrases. This is a spending secret: never commit it, never share it, and treat it as regtest/throwaway only unless you understand the risk.
 - \`ZCASH_UFVK\`: Unified Full Viewing Key (\`uview...\`) for watch-only balance inspection without spending authority.
 
 - **Key source defaults**: regtest defaults to a newly generated mnemonic; testnet and mainnet default to watch-only UFVK.

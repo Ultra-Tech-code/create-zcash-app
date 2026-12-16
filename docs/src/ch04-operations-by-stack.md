@@ -41,6 +41,7 @@ Different Zcash environments (local devnets, public testnet, and mainnet) suppor
 - **Tier 2 (Zaino)**: Supported via `zcash-dev fund <address> [amount] --stack zaino`. Uses the TypeScript SDK send pipeline through Zaino's gRPC indexer on `127.0.0.1:38137`.
 - **Tier 3 (Full Stack)**: Supported via `zcash-dev fund <address> [amount] --stack full` (using SDK send) or directly via Zallet's `z_sendmany` RPC on `http://127.0.0.1:8182`.
 - **Testnet & Mainnet**: CLI faucet funding is not available. Testnet users must obtain TAZ from public community faucets (such as `https://faucet.zecpages.com`), while mainnet requires real ZEC.
+- **SDK `dev.faucet(address, { ztapUrl })`**: Builds a faucet URL. It has no default URL. Pass `ztapUrl` or set `ZCASH_FAUCET_URL`. Port 3000 is the scaffolded app, not a faucet.
 
 ### 5. Send & Transaction Broadcast (`send`)
 - Implemented in `packages/sdk/src/send.ts` via `send(options)` and surfaced in `zcash-dev send`.

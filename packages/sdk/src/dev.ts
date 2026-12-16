@@ -251,11 +251,20 @@ export namespace dev {
     // No-op until regtest chain wipe helper is attached
   }
 
+  /**
+   * Builds a faucet URL for an address. A faucet URL is required: pass
+   * `opts.ztapUrl` or set `ZCASH_FAUCET_URL` in the environment.
+   */
   export async function faucet(
     address: string,
     opts?: { ztapUrl?: string }
   ): Promise<{ status: 'sent' | 'open-url'; txid?: string; url?: string }> {
-    const url = opts?.ztapUrl ?? 'http://127.0.0.1:3000/faucet';
+    const url = opts?.ztapUrl?.trim() || process.env.ZCASH_FAUCET_URL?.trim();
+    if (!url) {
+      throw new Error(
+        'dev.faucet requires a faucet URL. Pass { ztapUrl: "https://..." } or set ZCASH_FAUCET_URL in the environment. The SDK does not guess a localhost port because port 3000 is the scaffolded app itself.'
+      );
+    }
     return {
       status: 'open-url',
       url: `${url}?address=${encodeURIComponent(address)}`,

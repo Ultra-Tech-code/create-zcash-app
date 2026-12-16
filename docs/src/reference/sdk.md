@@ -102,6 +102,10 @@ function createClient(config: ClientConfig): ZcashClient;
 
 ### `generateMnemonic()`
 
+Generates a new 12-word BIP-39 mnemonic phrase (128-bit entropy) with the native core.
+The create-zcash-app scaffolder generates its own 24-word phrase instead.
+Importing with accountFromMnemonic() accepts both 12-word and 24-word BIP-39 phrases.
+
 ```typescript
 function generateMnemonic(): string;
 ```
