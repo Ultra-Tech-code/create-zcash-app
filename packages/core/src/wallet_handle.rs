@@ -1249,13 +1249,18 @@ impl Task for BuildTransactionTask {
             return Err(Error::new(Status::GenericFailure, format!("Insufficient funds: spends total {} zatoshis < send amount {}", total_spends, self.req.amount_zatoshis)));
         }
 
-        // 2. Compute fee using standard ZIP 317 fee rule
+        // 2. Compute fee using standard ZIP 317 fee rule for the active network & target height
+        let offset = crate::transaction::DEFAULT_ANCHOR_OFFSET;
+        let tip_height_u32 = self.req.anchor_height.saturating_add(offset);
+        let tip_height = zcash_protocol::consensus::BlockHeight::from_u32(tip_height_u32);
+        let target_height = zcash_protocol::consensus::BlockHeight::from_u32(tip_height_u32 + 1);
+
         let num_spends = spends.len();
         let initial_actions = std::cmp::max(num_spends, 2);
         let fee = FeeRule::standard()
             .fee_required(
-                &zcash_protocol::consensus::MAIN_NETWORK,
-                zcash_protocol::consensus::BlockHeight::from_u32(1),
+                &self.network,
+                target_height,
                 std::iter::empty::<InputSize>(),
                 std::iter::empty::<usize>(),
                 0,
@@ -1296,10 +1301,6 @@ impl Task for BuildTransactionTask {
             outputs.push(crate::transaction::OutputSpec::new(change_address, change_val));
         }
 
-        let offset = crate::transaction::DEFAULT_ANCHOR_OFFSET;
-        let tip_height_u32 = self.req.anchor_height.saturating_add(offset);
-        let tip_height = zcash_protocol::consensus::BlockHeight::from_u32(tip_height_u32);
-        let target_height = zcash_protocol::consensus::BlockHeight::from_u32(tip_height_u32 + 1);
         let branch_id = zcash_protocol::consensus::BranchId::for_height(&self.network, target_height);
         let expiry_delta = zcash_primitives::transaction::builder::default_tx_expiry_delta(branch_id);
         let default_expiry = zcash_protocol::consensus::BlockHeight::from_u32(tip_height_u32 + 1 + expiry_delta);
@@ -1314,7 +1315,8 @@ impl Task for BuildTransactionTask {
             anchor,
             tip_height,
             Some(offset),
-        );
+        )
+        .with_fee_context(self.network.clone(), target_height);
         config = config.with_expiry_height(expiry_height);
 
         let pk = get_or_init_proving_key();
@@ -3231,20 +3233,40 @@ pub fn ironwood_empty_tree_root() -> Result<String> {
 }
 
 /// Returns the conventional ZIP 317 fee for a transaction with the given number of actions.
+/// When `network` is provided, evaluates `FeeRule::standard()` for that network at `height`
+/// (defaulting to post-reduction height when `height` is omitted).
 #[napi]
-pub fn quote_fee(num_actions: u32) -> Result<i64> {
-    let fee = FeeRule::standard()
-        .fee_required(
-            &zcash_protocol::consensus::MAIN_NETWORK,
-            zcash_protocol::consensus::BlockHeight::from_u32(1),
-            std::iter::empty::<InputSize>(),
-            std::iter::empty::<usize>(),
-            0,
-            0,
-            0,
-            num_actions as usize,
-        )
-        .map_err(|e| Error::new(Status::GenericFailure, format!("Fee rule error: {}", e)))?;
+pub fn quote_fee(num_actions: u32, network: Option<String>, height: Option<u32>) -> Result<i64> {
+    let fee = match network {
+        Some(net_str) => {
+            let params = crate::get_params_for_network(&net_str);
+            let h = zcash_protocol::consensus::BlockHeight::from_u32(height.unwrap_or(u32::MAX));
+            FeeRule::standard().fee_required(
+                &params,
+                h,
+                std::iter::empty::<InputSize>(),
+                std::iter::empty::<usize>(),
+                0,
+                0,
+                0,
+                num_actions as usize,
+            )
+        }
+        None => {
+            let h = zcash_protocol::consensus::BlockHeight::from_u32(height.unwrap_or(1));
+            FeeRule::standard().fee_required(
+                &zcash_protocol::consensus::MAIN_NETWORK,
+                h,
+                std::iter::empty::<InputSize>(),
+                std::iter::empty::<usize>(),
+                0,
+                0,
+                0,
+                num_actions as usize,
+            )
+        }
+    }
+    .map_err(|e| Error::new(Status::GenericFailure, format!("Fee rule error: {}", e)))?;
     Ok(u64::from(fee) as i64)
 }
 

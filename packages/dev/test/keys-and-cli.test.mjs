@@ -422,7 +422,7 @@ describe('Private-Key & RPC Configuration (create-zcash-app & zcash-dev)', () =>
     assert.strictEqual(dryRunResult.isDryRun, true, 'Default must be dry run');
     assert.strictEqual(broadcastCalled, false, 'Broadcast must NOT be called in dry run mode');
     assert.strictEqual(dryRunResult.amountZatoshis, 50000000n);
-    assert.strictEqual(dryRunResult.feeZatoshis, quoteFee(2));
+    assert.strictEqual(dryRunResult.feeZatoshis, quoteFee(2, 'regtest'));
     assert.strictEqual(dryRunResult.recipient, 'uregtest1exampleaddress');
     assert.strictEqual(dryRunResult.memo, 'test memo');
 

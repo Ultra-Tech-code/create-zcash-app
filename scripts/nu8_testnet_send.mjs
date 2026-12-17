@@ -83,7 +83,7 @@ async function main() {
       process.exit(1);
     }
 
-    if (BigInt(syncRes.summary.spendableBalanceZatoshis) < SEND_AMOUNT_ZAT + 10_000n) {
+    if (BigInt(syncRes.summary.spendableBalanceZatoshis) < SEND_AMOUNT_ZAT + 2_000n) {
       console.error('Insufficient spendable testnet balance for 100,000 zat self-send + fee.');
       process.exit(1);
     }

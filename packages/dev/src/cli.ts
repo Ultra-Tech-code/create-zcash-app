@@ -357,7 +357,7 @@ export async function executeSend(
   }
 
   const amountZatoshis = parseZecToZatoshis(options.amount);
-  const feeZatoshis = quoteFee(2);
+  const feeZatoshis = quoteFee(2, network);
 
   // Dry run mode (default when --yes is not set)
   if (!options.yes) {

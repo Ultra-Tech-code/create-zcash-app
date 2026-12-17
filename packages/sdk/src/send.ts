@@ -102,9 +102,11 @@ export interface SendResult {
 
 /**
  * Returns the standard ZIP 317 fee for a transaction with the given number of actions.
+ * When `network` is provided, evaluates the fee rule for that network at `height`
+ * (defaulting to post-reduction height when `height` is omitted).
  */
-export function quoteFee(numActions: number): bigint {
-  return BigInt(coreQuoteFee(numActions));
+export function quoteFee(numActions: number, network?: string, height?: number): bigint {
+  return BigInt(coreQuoteFee(numActions, network, height));
 }
 
 function isLoopback(endpoint?: string | null): boolean {
@@ -332,13 +334,13 @@ export async function send(opts: SendOptions): Promise<SendResult> {
   const selectedNotes: JsSpendableNote[] = [];
   let selectedTotal = 0n;
   let estimatedActions = 2; // standard 1 spend, 2 outputs (recipient + change)
-  let requiredFee = quoteFee(estimatedActions);
+  let requiredFee = quoteFee(estimatedActions, client.config.network, targetHeight);
 
   for (const note of spendableNotes) {
     selectedNotes.push(note);
     selectedTotal += BigInt(note.valueZatoshis);
     estimatedActions = Math.max(selectedNotes.length, 2);
-    requiredFee = quoteFee(estimatedActions);
+    requiredFee = quoteFee(estimatedActions, client.config.network, targetHeight);
 
     if (selectedTotal >= amount + requiredFee) {
       break;

@@ -1007,8 +1007,8 @@ fn test_p6_zip317_fee_parity_with_crate_feerule() {
         let expected_u64 = u64::from(standard_fee);
         let expected_i64 = expected_u64 as i64;
 
-        // 2. Compare against quote_fee(n)
-        let quoted = quote_fee(n as u32).expect("quote_fee");
+        // 2. Compare against quote_fee(n, None, None)
+        let quoted = quote_fee(n as u32, None, None).expect("quote_fee");
         assert_eq!(
             quoted, expected_i64,
             "quote_fee({}) = {}, expected FeeRule::standard() = {}",
@@ -1030,6 +1030,33 @@ fn test_p6_zip317_fee_parity_with_crate_feerule() {
     }
 
     println!("All {} action counts verified strictly identical to FeeRule::standard()!", test_action_counts.len());
+}
+
+#[test]
+fn test_zip317_fee_reduction_heights_mainnet_testnet_regtest() {
+    use zcash_core::compute_zip317_fee_for_height;
+    use zcash_core::consensus::regtest_consensus_params;
+    use zcash_core::wallet_handle::quote_fee;
+    use zcash_protocol::consensus::{BlockHeight, MAIN_NETWORK, TEST_NETWORK};
+
+    // Mainnet reduction at 3,590,000 (ZIP 2009 / ZIP 317 Rev 2 & 3)
+    assert_eq!(quote_fee(2, Some("mainnet".into()), Some(3_589_999)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("mainnet".into()), Some(3_590_000)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&MAIN_NETWORK, BlockHeight::from_u32(3_589_999), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&MAIN_NETWORK, BlockHeight::from_u32(3_590_000), 1, 2).unwrap()), 2_000);
+
+    // Testnet reduction at 4,465,026
+    assert_eq!(quote_fee(2, Some("testnet".into()), Some(4_465_025)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("testnet".into()), Some(4_465_026)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&TEST_NETWORK, BlockHeight::from_u32(4_465_025), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&TEST_NETWORK, BlockHeight::from_u32(4_465_026), 1, 2).unwrap()), 2_000);
+
+    // Regtest reduction at NU7 activation height (2)
+    let regtest = regtest_consensus_params();
+    assert_eq!(quote_fee(2, Some("regtest".into()), Some(1)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("regtest".into()), Some(2)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&regtest, BlockHeight::from_u32(1), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&regtest, BlockHeight::from_u32(2), 1, 2).unwrap()), 2_000);
 }
 
 #[test]

@@ -143,7 +143,7 @@ try {
     console.log(`Sender balance after send:    ${syncSender2.summary.totalBalanceZatoshis} zatoshis (spendable=${syncSender2.summary.spendableBalanceZatoshis})`);
     console.log(`Recipient balance after send: ${syncRecipient.summary.totalBalanceZatoshis} zatoshis (spendable=${syncRecipient.summary.spendableBalanceZatoshis})`);
     assert.strictEqual(BigInt(syncRecipient.summary.spendableBalanceZatoshis), SEND_AMOUNT);
-    assert.strictEqual(BigInt(syncSender2.summary.spendableBalanceZatoshis), 200_000_000n - SEND_AMOUNT - 10_000n);
+    assert.strictEqual(BigInt(syncSender2.summary.spendableBalanceZatoshis), 200_000_000n - SEND_AMOUNT - 2_000n);
 
     console.log('\n✅ NU8 regtest end-to-end send proof PASSED');
   } finally {

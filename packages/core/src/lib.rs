@@ -50,7 +50,7 @@ pub fn regtest_params_with_upgrades(nu7_activation: Option<u32>, nu8_activation:
     consensus::regtest_consensus_params_with_upgrades(nu7_activation, nu8_activation)
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone)]
 pub enum DynamicNetwork {
     Regtest(LocalNetwork),
     Test(Network),
@@ -768,8 +768,8 @@ pub use decrypted_tx::{
 };
 pub use transaction::{
     build_and_prove_v6_ironwood_tx, choose_recommended_anchor_height, compute_zip317_fee,
-    parse_recipient_address, BuiltTransaction, OutputSpec, OvkPolicy, SpendInput,
-    TransactionBuildError, TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
+    compute_zip317_fee_for_height, parse_recipient_address, BuiltTransaction, OutputSpec, OvkPolicy,
+    SpendInput, TransactionBuildError, TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
 };
 pub use wallet_handle::{
     decode_ironwood_frontier_root, ironwood_empty_tree_root, JsBuildTransactionRequest,

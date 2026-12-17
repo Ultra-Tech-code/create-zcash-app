@@ -209,7 +209,7 @@ export namespace dev {
     }
 
     // 4. Query z_viewtransaction for the real fee reported by Zallet
-    let fee = quoteFee(2);
+    let fee = quoteFee(2, 'regtest');
     try {
       const viewRes = await fetch(zalletRpc, {
         method: 'POST',

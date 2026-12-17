@@ -266,6 +266,12 @@ pub struct TransactionConfig {
     /// `total_spends - total_outputs == zip317_fee`.
     /// Leftover value can never silently become fee.
     pub allow_custom_fee: bool,
+
+    /// Optional network parameters for height-aware ZIP 317 fee calculation.
+    pub fee_params: Option<crate::DynamicNetwork>,
+
+    /// Optional target block height for height-aware ZIP 317 fee calculation.
+    pub target_height: Option<BlockHeight>,
 }
 
 impl TransactionConfig {
@@ -292,6 +298,8 @@ impl TransactionConfig {
             anchor_height: Some(anchor_height),
             expiry_height,
             allow_custom_fee: false,
+            fee_params: None,
+            target_height: None,
         }
     }
 
@@ -315,12 +323,25 @@ impl TransactionConfig {
             anchor_height: Some(anchor_height),
             expiry_height,
             allow_custom_fee: false,
+            fee_params: None,
+            target_height: None,
         }
     }
 
     /// Sets the expiry height explicitly.
     pub fn with_expiry_height(mut self, expiry_height: BlockHeight) -> Self {
         self.expiry_height = expiry_height;
+        self
+    }
+
+    /// Sets the network parameters and target height used for height-aware ZIP 317 fee checks.
+    pub fn with_fee_context(
+        mut self,
+        network: crate::DynamicNetwork,
+        target_height: BlockHeight,
+    ) -> Self {
+        self.fee_params = Some(network);
+        self.target_height = Some(target_height);
         self
     }
 
@@ -370,11 +391,26 @@ pub fn compute_zip317_fee(
     num_spends: usize,
     num_outputs: usize,
 ) -> Result<Zatoshis, TransactionBuildError> {
+    compute_zip317_fee_for_height(
+        &zcash_protocol::consensus::MAIN_NETWORK,
+        BlockHeight::from_u32(1),
+        num_spends,
+        num_outputs,
+    )
+}
+
+/// Computes the conventional ZIP 317 fee using `FeeRule::standard()` for the given network and target height.
+pub fn compute_zip317_fee_for_height<P: zcash_protocol::consensus::Parameters>(
+    params: &P,
+    target_height: BlockHeight,
+    num_spends: usize,
+    num_outputs: usize,
+) -> Result<Zatoshis, TransactionBuildError> {
     let actions = max(max(num_spends, num_outputs), 2);
     FeeRule::standard()
         .fee_required(
-            &zcash_protocol::consensus::MAIN_NETWORK,
-            BlockHeight::from_u32(1),
+            params,
+            target_height,
             iter::empty::<InputSize>(),
             iter::empty::<usize>(),
             0,
@@ -527,8 +563,18 @@ impl<'a> TransactionBuilder<'a> {
         let bundle_value_balance = *unproven_bundle.value_balance();
 
         // 8. Conventional ZIP 317 fee check
-        let conventional_fee = FeeRule::standard()
-            .fee_required(
+        let conventional_fee = match (&self.config.fee_params, self.config.target_height) {
+            (Some(params), Some(target_h)) => FeeRule::standard().fee_required(
+                params,
+                target_h,
+                iter::empty::<InputSize>(),
+                iter::empty::<usize>(),
+                0,
+                0,
+                0,
+                num_actions,
+            ),
+            _ => FeeRule::standard().fee_required(
                 &zcash_protocol::consensus::MAIN_NETWORK,
                 BlockHeight::from_u32(1),
                 iter::empty::<InputSize>(),
@@ -537,8 +583,9 @@ impl<'a> TransactionBuilder<'a> {
                 0,
                 0,
                 num_actions,
-            )
-            .map_err(|e| TransactionBuildError::Zip317Error(e.to_string()))?;
+            ),
+        }
+        .map_err(|e| TransactionBuildError::Zip317Error(e.to_string()))?;
 
         let conventional_fee_u64 = u64::from(conventional_fee);
 

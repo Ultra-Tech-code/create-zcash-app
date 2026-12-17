@@ -289,8 +289,12 @@ export interface JsTxFetchStatus {
   failedCount: number
 }
 
-/** Returns the conventional ZIP 317 fee for a transaction with the given number of actions. */
-export declare function quoteFee(numActions: number): number
+/**
+ * Returns the conventional ZIP 317 fee for a transaction with the given number of actions.
+ * When `network` is provided, evaluates `FeeRule::standard()` for that network at `height`
+ * (defaulting to post-reduction height when `height` is omitted).
+ */
+export declare function quoteFee(numActions: number, network?: string | undefined | null, height?: number | undefined | null): number
 
 export declare function tryDecryptAction(ufvkStr: string, networkStr: string, ephemeralKey: Buffer, cmx: Buffer, encCiphertext: Buffer, isIronwood: boolean, actionIndex: number, nullifier?: Buffer | undefined | null): DecryptedNote | null
 
