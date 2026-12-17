@@ -81,6 +81,30 @@ fn test_consensus_branch_id_derivation() {
     // Regtest opt-in / alias at height 2 -> 0x77190ad9 (NU7)
     let regtest_nu7_branch = get_consensus_branch_id_for_height("regtest-nu7", 2).expect("branch");
     assert_eq!(regtest_nu7_branch, 0x7719_0ad9, "Regtest alias at height 2 must derive Nu7 (0x77190ad9)");
+
+    // NU8 (0x42e13092) boundary checks: Mainnet 3,685,000 and Testnet 4,726,000
+    assert_eq!(u32::from(BranchId::Nu8), 0x42e1_3092, "NU8 branch ID must equal 0x42e13092");
+    assert_eq!(
+        get_consensus_branch_id_for_height("mainnet", 3_684_999).expect("mainnet pre-NU8"),
+        0x7719_0ad9
+    );
+    assert_eq!(
+        get_consensus_branch_id_for_height("mainnet", 3_685_000).expect("mainnet NU8"),
+        0x42e1_3092
+    );
+    assert_eq!(
+        get_consensus_branch_id_for_height("testnet", 4_725_999).expect("testnet pre-NU8"),
+        0x7719_0ad9
+    );
+    assert_eq!(
+        get_consensus_branch_id_for_height("testnet", 4_726_000).expect("testnet NU8"),
+        0x42e1_3092
+    );
+    // Default regtest remains NU7 so Zebra 7.3.0 regtest stacks are unaffected
+    assert_eq!(
+        get_consensus_branch_id_for_height("regtest", 10_000).expect("regtest stays NU7"),
+        0x7719_0ad9
+    );
 }
 
 #[test]

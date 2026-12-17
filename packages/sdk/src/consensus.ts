@@ -15,6 +15,7 @@ export const CONSENSUS_BRANCH_UPGRADES: Readonly<Record<string, string>> = {
   'c8e71055': 'NU6',
   '37a5165b': 'NU6.3',
   '77190ad9': 'NU7',
+  '42e13092': 'NU8',
 } as const;
 
 /**

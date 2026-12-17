@@ -16,6 +16,8 @@ pub enum ConsensusError {
     Nu7NotActivated(String),
 }
 
+/// Default regtest consensus parameters: activates through NU7 at height 2,
+/// leaving `Nu8` unactivated (`None`) so Zebra 7.3.0 regtest stacks continue to report `0x77190ad9`.
 const DEFAULT_REGTEST_PARAMS: LocalNetwork = match LocalNetwork::new(&[
     (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
     (NetworkUpgrade::Nu7, BlockHeight::from_u32(2)),
@@ -99,6 +101,25 @@ pub fn get_nu7_activation_height(network: &str) -> Result<u32, ConsensusError> {
 /// Retrieves the official 32-bit Consensus Branch ID for NU7 (0x77190ad9).
 pub fn get_nu7_branch_id() -> u32 {
     u32::from(BranchId::Nu7)
+}
+
+/// Retrieves the official 32-bit Consensus Branch ID for NU8 (0x42e13092).
+pub fn get_nu8_branch_id() -> u32 {
+    u32::from(BranchId::Nu8)
+}
+
+/// Retrieves the NU8 activation height for a network (`None` on default regtest).
+/// Mainnet: 3,685,000; Testnet: 4,726,000; Regtest: None (defaults to NU7).
+pub fn get_nu8_activation_height(network: &str) -> Result<Option<u32>, ConsensusError> {
+    match network.to_ascii_lowercase().as_str() {
+        "main" | "mainnet" => Ok(MAIN_NETWORK.activation_height(NetworkUpgrade::Nu8).map(u32::from)),
+        "test" | "testnet" => Ok(TEST_NETWORK.activation_height(NetworkUpgrade::Nu8).map(u32::from)),
+        "regtest" | "regtest-nu7" | "regtest_nu7" => {
+            let params = regtest_consensus_params();
+            Ok(params.activation_height(NetworkUpgrade::Nu8).map(u32::from))
+        }
+        other => Err(ConsensusError::UnknownNetwork(other.to_string())),
+    }
 }
 
 /// Derives the expected 32-bit Consensus Branch ID for a given network and block height
