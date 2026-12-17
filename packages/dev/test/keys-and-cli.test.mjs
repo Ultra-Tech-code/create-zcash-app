@@ -967,7 +967,7 @@ describe('Private-Key & RPC Configuration (create-zcash-app & zcash-dev)', () =>
       assert.strictEqual(lwdConfig.zebraRpc, 'http://127.0.0.1:39232');
 
       const lwdCompose = fs.readFileSync(path.join(lwdDir, 'docker-compose.yml'), 'utf8');
-      assert.ok(lwdCompose.includes('zfnd/zebra:7.3.0'));
+      assert.ok(lwdCompose.includes('zfnd/zebra:8.0.0'));
       assert.ok(lwdCompose.includes('electriccoinco/lightwalletd:v0.6.3@sha256:'));
       assert.ok(!lwdCompose.includes('electriccoinco/lightwalletd:latest'));
       assert.ok(lwdCompose.includes('39067:9067'));

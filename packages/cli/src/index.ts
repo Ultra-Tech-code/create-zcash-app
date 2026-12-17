@@ -642,7 +642,7 @@ program
         } else if (regtestStack === 'full') {
           composeContent = `services:
   zebra:
-    image: ${STACK_IMAGES.zebra}
+    image: ${STACK_IMAGES.zebraFull}
     restart: unless-stopped
     ports:
       - "39232:18232"
