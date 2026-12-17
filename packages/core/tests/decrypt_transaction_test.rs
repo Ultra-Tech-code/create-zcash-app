@@ -343,3 +343,49 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
         "Fee must be computed as sum of transparent output (-5000) and Ironwood balance (+15000) = 10000"
     );
 }
+
+#[test]
+fn test_decode_and_decrypt_real_nu8_v7_and_pre_nu8_v6_fixtures() {
+    use zcash_core::decrypted_tx::internal_decode_transaction;
+    use zcash_core::internal_derive_account_from_mnemonic;
+
+    let acct = internal_derive_account_from_mnemonic(KNOWN_TEST_MNEMONICS[0], 0, "testnet")
+        .expect("derive testnet account");
+
+    // 1. Real testnet NU8 v7 tx near activation (height 4,727,361)
+    let v7_near = include_bytes!("fixtures/testnet_nu8_v7_4727361.bin");
+    assert_eq!(u32::from_le_bytes(v7_near[4..8].try_into().unwrap()), 0x8787_a320);
+    let dec1 = internal_decode_transaction(v7_near, Some("testnet"), Some(4_727_361))
+        .expect("decode v7 4727361");
+    assert_eq!(dec1.version, 7);
+    assert_eq!(dec1.consensus_branch_id, "42e13092");
+    assert_eq!(dec1.fee, Some(15_000));
+    let dec1_auto = internal_decode_transaction(v7_near, Some("testnet"), None)
+        .expect("auto-decode v7 4727361");
+    assert_eq!(dec1_auto.consensus_branch_id, "42e13092");
+    let decr1 = internal_decrypt_transaction(&acct.ufvk, "testnet", v7_near, 4_727_361)
+        .expect("decrypt v7 4727361");
+    assert_eq!(decr1.consensus_branch_id, "42e13092");
+
+    // 2. Real testnet NU8 v7 coinbase at later height (height 4,751,000)
+    let v7_later = include_bytes!("fixtures/testnet_nu8_v7_4751000.bin");
+    assert_eq!(u32::from_le_bytes(v7_later[4..8].try_into().unwrap()), 0x8787_a320);
+    let dec2 = internal_decode_transaction(v7_later, Some("testnet"), Some(4_751_000))
+        .expect("decode v7 4751000");
+    assert_eq!(dec2.version, 7);
+    assert_eq!(dec2.consensus_branch_id, "42e13092");
+    let decr2 = internal_decrypt_transaction(&acct.ufvk, "testnet", v7_later, 4_751_000)
+        .expect("decrypt v7 4751000");
+    assert_eq!(decr2.consensus_branch_id, "42e13092");
+
+    // 3. Real pre-NU8 v6 tx (height 4,542,240)
+    let v6_pre = include_bytes!("fixtures/testnet_pre_nu8_v6_4542240.bin");
+    let dec3 = internal_decode_transaction(v6_pre, Some("testnet"), Some(4_542_240))
+        .expect("decode v6 4542240");
+    assert_eq!(dec3.version, 6);
+    assert_eq!(dec3.consensus_branch_id, "77190ad9");
+    assert_eq!(dec3.fee, Some(10_000));
+    let decr3 = internal_decrypt_transaction(&acct.ufvk, "testnet", v6_pre, 4_542_240)
+        .expect("decrypt v6 4542240");
+    assert_eq!(decr3.consensus_branch_id, "77190ad9");
+}
