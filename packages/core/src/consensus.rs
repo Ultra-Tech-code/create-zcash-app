@@ -28,18 +28,44 @@ const DEFAULT_REGTEST_PARAMS: LocalNetwork = match LocalNetwork::new(&[
 
 /// Sourced consensus parameters for Regtest, matching Zebra's regtest configuration
 /// (`[network.testnet_parameters.activation_heights]` where NU7 = 2).
+/// When `ZCASH_REGTEST_NU8_HEIGHT` is set to a positive integer, activates NU8 at that height
+/// (clamped to at least 2) for opt-in NU8 regtest testing.
 pub fn regtest_consensus_params() -> LocalNetwork {
+    if let Ok(raw) = std::env::var("ZCASH_REGTEST_NU8_HEIGHT") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            if let Ok(nu8) = trimmed.parse::<u32>() {
+                return regtest_consensus_params_with_upgrades(Some(2), Some(nu8.max(2)));
+            }
+        }
+    }
     DEFAULT_REGTEST_PARAMS
+}
+
+/// Sourced consensus parameters for Regtest with explicit NU7 and optional NU8 activation heights.
+pub fn regtest_consensus_params_with_upgrades(
+    nu7_activation: Option<u32>,
+    nu8_activation: Option<u32>,
+) -> LocalNetwork {
+    let nu7 = nu7_activation.unwrap_or(2).max(1);
+    match nu8_activation {
+        Some(nu8) => LocalNetwork::new(&[
+            (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+            (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
+            (NetworkUpgrade::Nu8, BlockHeight::from_u32(nu8.max(nu7))),
+        ])
+        .unwrap_or(DEFAULT_REGTEST_PARAMS),
+        None => LocalNetwork::new(&[
+            (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+            (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
+        ])
+        .unwrap_or(DEFAULT_REGTEST_PARAMS),
+    }
 }
 
 /// Sourced consensus parameters for Regtest with explicit NU7 activation height.
 pub fn regtest_consensus_params_with_nu7(nu7_activation: Option<u32>) -> LocalNetwork {
-    let nu7 = nu7_activation.unwrap_or(2).max(1);
-    LocalNetwork::new(&[
-        (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
-        (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
-    ])
-    .unwrap_or(DEFAULT_REGTEST_PARAMS)
+    regtest_consensus_params_with_upgrades(nu7_activation, None)
 }
 
 /// Retrieves the NU6.3 pool activation height from consensus parameter structures.

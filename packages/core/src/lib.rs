@@ -45,6 +45,11 @@ pub fn regtest_params_with_nu7(nu7_activation: Option<u32>) -> LocalNetwork {
     consensus::regtest_consensus_params_with_nu7(nu7_activation)
 }
 
+/// Returns a LocalNetwork configured for regtest with explicit NU7 and optional NU8 activation heights.
+pub fn regtest_params_with_upgrades(nu7_activation: Option<u32>, nu8_activation: Option<u32>) -> LocalNetwork {
+    consensus::regtest_consensus_params_with_upgrades(nu7_activation, nu8_activation)
+}
+
 #[derive(Clone)]
 pub enum DynamicNetwork {
     Regtest(LocalNetwork),

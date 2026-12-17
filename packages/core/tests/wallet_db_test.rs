@@ -105,6 +105,17 @@ fn test_consensus_branch_id_derivation() {
         get_consensus_branch_id_for_height("regtest", 10_000).expect("regtest stays NU7"),
         0x7719_0ad9
     );
+
+    // Opt-in NU8 regtest params: NU7 at 2, NU8 at 5
+    let regtest_nu8 = zcash_core::consensus::regtest_consensus_params_with_upgrades(Some(2), Some(5));
+    assert_eq!(
+        u32::from(BranchId::for_height(&regtest_nu8, zcash_core::consensus::BlockHeight::from_u32(4))),
+        0x7719_0ad9
+    );
+    assert_eq!(
+        u32::from(BranchId::for_height(&regtest_nu8, zcash_core::consensus::BlockHeight::from_u32(5))),
+        0x42e1_3092
+    );
 }
 
 #[test]
