@@ -1062,7 +1062,9 @@ impl Task for BuildTransactionTask {
         let sk = if let Some(handle) = self.req.spend_handle {
             let usk = crate::get_spending_key(handle)
                 .ok_or_else(|| Error::new(Status::InvalidArg, format!("Spend handle {} not found", handle)))?;
-            usk.orchard().clone()
+            usk.orchard()
+                .ok_or_else(|| Error::new(Status::InvalidArg, "Spending key has no Orchard/Ironwood component".to_string()))?
+                .clone()
         } else if let Some(ref sk_buf) = self.req.spending_key_bytes {
             if sk_buf.len() != 32 {
                 return Err(Error::new(Status::InvalidArg, "Spending key bytes must be 32 bytes".to_string()));

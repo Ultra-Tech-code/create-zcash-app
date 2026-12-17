@@ -119,7 +119,7 @@ fn get_fixture() -> &'static TestFixture {
 
         println!("  Building transaction 1 with OvkPolicy::SenderFvk...");
         let tx1_sender_fvk = build_and_prove_v6_ironwood_tx(
-            orchard_sk_sender,
+            orchard_sk_sender.expect("orchard sk"),
             vec![spend1],
             vec![out_recipient, out_change],
             &config,
@@ -157,7 +157,7 @@ fn get_fixture() -> &'static TestFixture {
 
         let config2 = TransactionConfig::new(BranchId::Nu7, anchor2, tip, None);
         let tx2_ovk_none = build_and_prove_v6_ironwood_tx(
-            orchard_sk_sender,
+            orchard_sk_sender.expect("orchard sk"),
             vec![spend2],
             vec![out_recipient_no_ovk, out_change2],
             &config2,
@@ -277,11 +277,8 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
     let orig_tx = zcash_primitives::transaction::Transaction::read(cursor, BranchId::Nu6_3).expect("read tx");
 
     let tx_in = TxIn::from_parts(OutPoint::new([1u8; 32], 0), Script::default(), 0xffffffff);
-    let transparent_bundle_with_input = TransparentBundle {
-        vin: vec![tx_in],
-        vout: vec![],
-        authorization: TransparentAuth,
-    };
+    let transparent_bundle_with_input =
+        TransparentBundle::from_legacy_parts(vec![tx_in], vec![], TransparentAuth);
 
     let iw_bundle = orig_tx.ironwood_bundle().cloned().expect("ironwood bundle");
     let tx_data: TransactionData<Authorized> = TransactionData::from_parts_v6(
@@ -316,11 +313,8 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
         Zatoshis::from_u64(5_000).expect("valid zat"),
         Script::default(),
     );
-    let transparent_bundle_output_only = TransparentBundle {
-        vin: vec![],
-        vout: vec![tx_out],
-        authorization: TransparentAuth,
-    };
+    let transparent_bundle_output_only =
+        TransparentBundle::from_legacy_parts(vec![], vec![tx_out], TransparentAuth);
 
     // Re-map ironwood bundle value balance to 15,000 zat
     let iw_bundle_mapped = iw_bundle

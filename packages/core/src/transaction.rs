@@ -575,8 +575,11 @@ impl<'a> TransactionBuilder<'a> {
             Some(unproven_bundle_zat),
         );
 
-        let precomputed = PrecomputedSighashData::new(tx_for_sighash);
-        let sighash = precomputed.signature_hash(&SignableInput::Shielded);
+        let precomputed = PrecomputedSighashData::new(tx_for_sighash, &())
+            .map_err(|e| TransactionBuildError::SigningError(format!("Sighash precompute error: {:?}", e)))?;
+        let sighash = precomputed
+            .signature_hash(&SignableInput::Shielded)
+            .map_err(|e| TransactionBuildError::SigningError(format!("Sighash error: {:?}", e)))?;
         let sighash_bytes: [u8; 32] = *sighash.as_ref();
 
         // 10. Generate Halo 2 zero-knowledge proof

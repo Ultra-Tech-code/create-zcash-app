@@ -621,7 +621,7 @@ mod tests {
         let usk = UnifiedSpendingKey::from_seed(&testnet_params, &seed, 0.try_into().unwrap()).unwrap();
         let ufvk = usk.to_unified_full_viewing_key();
         use zcash_keys::address::Address;
-        use zcash_transparent::keys::{IncomingViewingKey, NonHardenedChildIndex};
+        use zcash_keys::keys::transparent::{IncomingViewingKey, NonHardenedChildIndex};
 
         let t_fvk = ufvk.p2pkh().unwrap();
         let ivk = t_fvk.derive_external_ivk().unwrap();

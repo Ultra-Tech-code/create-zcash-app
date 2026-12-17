@@ -16,28 +16,28 @@ pub enum ConsensusError {
     Nu7NotActivated(String),
 }
 
+const DEFAULT_REGTEST_PARAMS: LocalNetwork = match LocalNetwork::new(&[
+    (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+    (NetworkUpgrade::Nu7, BlockHeight::from_u32(2)),
+]) {
+    Ok(p) => p,
+    Err(_) => panic!("invalid default regtest parameters"),
+};
+
 /// Sourced consensus parameters for Regtest, matching Zebra's regtest configuration
 /// (`[network.testnet_parameters.activation_heights]` where NU7 = 2).
 pub fn regtest_consensus_params() -> LocalNetwork {
-    regtest_consensus_params_with_nu7(Some(2))
+    DEFAULT_REGTEST_PARAMS
 }
 
 /// Sourced consensus parameters for Regtest with explicit NU7 activation height.
 pub fn regtest_consensus_params_with_nu7(nu7_activation: Option<u32>) -> LocalNetwork {
-    let nu7 = nu7_activation.unwrap_or(2);
-    LocalNetwork {
-        overwinter: Some(BlockHeight::from_u32(1)),
-        sapling: Some(BlockHeight::from_u32(1)),
-        blossom: Some(BlockHeight::from_u32(1)),
-        heartwood: Some(BlockHeight::from_u32(1)),
-        canopy: Some(BlockHeight::from_u32(1)),
-        nu5: Some(BlockHeight::from_u32(2)),
-        nu6: Some(BlockHeight::from_u32(2)),
-        nu6_1: Some(BlockHeight::from_u32(2)),
-        nu6_2: Some(BlockHeight::from_u32(2)),
-        nu6_3: Some(BlockHeight::from_u32(2)),
-        nu7: Some(BlockHeight::from_u32(nu7)),
-    }
+    let nu7 = nu7_activation.unwrap_or(2).max(1);
+    LocalNetwork::new(&[
+        (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+        (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
+    ])
+    .unwrap_or(DEFAULT_REGTEST_PARAMS)
 }
 
 /// Retrieves the NU6.3 pool activation height from consensus parameter structures.

@@ -571,7 +571,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
     )
     .unwrap();
     let orchard_sk0 = usk0.orchard();
-    let orchard_fvk0 = FullViewingKey::from(orchard_sk0);
+    let orchard_fvk0 = FullViewingKey::from(orchard_sk0.expect("orchard sk0"));
 
     let rho_bytes: [u8; 32] = hex::decode("f5deed0fb6dd96e01c7f41645329bc287097698b7de8bff9e9605867be0aca1a")
         .unwrap()
@@ -671,7 +671,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
         0.try_into().unwrap(),
     )
     .unwrap();
-    let fvk1 = FullViewingKey::from(usk1.orchard());
+    let fvk1 = FullViewingKey::from(usk1.orchard().expect("orchard sk1"));
     let recipient1 = fvk1.address_at(0u32, Scope::External);
     let out1 = OutputSpec::new(recipient1, NoteValue::from_raw(10_000_000));
 
@@ -683,7 +683,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
 
     let pk = get_shared_proving_key();
     let built = build_and_prove_v6_ironwood_tx(
-        orchard_sk0,
+        orchard_sk0.expect("orchard sk0"),
         vec![spend],
         vec![out1, out2],
         &config,
@@ -887,8 +887,10 @@ fn test_p4_analyze_crate_support_and_two_bundles() {
         Some(ironwood_unproven_zat), // ironwood_bundle
     );
 
-    let precomputed = PrecomputedSighashData::new(tx_for_sighash);
-    let sighash = precomputed.signature_hash(&SignableInput::Shielded);
+    let precomputed = PrecomputedSighashData::new(tx_for_sighash, &()).expect("precompute sighash");
+    let sighash = precomputed
+        .signature_hash(&SignableInput::Shielded)
+        .expect("sighash");
     let sighash_bytes: [u8; 32] = *sighash.as_ref();
     println!("Canonical V6 sighash computed: {}", hex::encode(sighash_bytes));
 

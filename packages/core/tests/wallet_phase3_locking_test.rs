@@ -203,7 +203,7 @@ fn setup_funded_wallet(
         "regtest".to_string(),
         ufvk_str.clone(),
         Some("acct0".to_string()),
-        None,
+        Some(2),
         is_watch_only,
     )
     .expect("open wallet");
