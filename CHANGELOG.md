@@ -4,14 +4,22 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.10] - 2026-12-17
+
 ### Added
-- **NU8 (`0x42e13092`) consensus and v7 decode support.** Updated `@zcash-app/core` and `@zcash-app/sdk` for NU8 activation (`3,685,000` mainnet, `4,726,000` testnet), V6 transaction building under NU8, and v7 transaction decoding/decryption.
-- **Testnet NU8 send script.** Added `scripts/nu8_testnet_send.mjs` for manual NU8 testnet send verification.
+- **NU8 (`0x42e13092`) consensus, V6 send, and v7 decode support.** Updated `@zcash-app/core` and `@zcash-app/sdk` for NU8 activation (`3,685,000` mainnet, `4,726,000` testnet), V6 transaction building under NU8, and v7 transaction decoding/decryption. (#46)
+- **Opt-in NU8 regtest profile.** Added `zcash-dev regtest up --nu8` / `--nu8-height` (and `ZCASH_REGTEST_NU8_HEIGHT`) so regtest can activate NU8 while keeping NU7 as the default. (#46)
+- **Testnet NU8 send script.** Added `scripts/nu8_testnet_send.mjs` for manual NU8 testnet send verification. (#46)
 
 ### Changed
-- **Librustzcash crate bump.** Updated `packages/core` to `zcash_client_backend` `0.26.0`, `zcash_client_sqlite` `0.24.0`, `zcash_protocol` `0.12.1`, `zcash_primitives` `0.32.1`, `zcash_keys` `0.18.1`, `orchard` `0.17.0`, `sapling-crypto` `0.10.0`, `shardtree` `0.8.2`, `incrementalmerkletree` `0.9.2`, and `pczt` `0.11.0`; `alpha.9` SQLite wallet databases migrate in place.
-- **Zebra 8.0.0 pin on `lightwalletd` and `zaino` stacks.** Pinned `lightwalletd` and `zaino` regtest stacks (and scaffolded compose files) to `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`); the `full` stack remains on `zfnd/zebra:7.3.0` (`sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) because Zallet expects `zebra-state` v29.
-- **Lightwalletd v0.7.0 pin.** Upgraded `electriccoinco/lightwalletd` from `v0.6.3` to `v0.7.0` (`sha256:7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe`) across `lightwalletd`, `full`, and scaffolded compose files because `v0.6.3` cannot parse NU8 v7 coinbase blocks (`unknown transaction format`).
+- **Librustzcash crate bump and in-place migration.** Updated `packages/core` to `zcash_client_backend` `0.26.0`, `zcash_client_sqlite` `0.24.0`, `zcash_protocol` `0.12.1`, `zcash_primitives` `0.32.1`, `zcash_keys` `0.18.1`, `orchard` `0.17.0`, `sapling-crypto` `0.10.0`, `shardtree` `0.8.2`, `incrementalmerkletree` `0.9.2`, and `pczt` `0.11.0`; `alpha.9` SQLite wallet databases migrate in place to `zcash_client_sqlite` `0.24.0` (verified with a funded regtest wallet: balance, tree root, and history preserved). (#46)
+- **Height-aware ZIP 317 fees.** ZIP 317 fee calculation now uses the real network parameters and target height instead of `MAIN_NETWORK` at height `1`; a typical 2-action shielded send pays `2,000` zatoshis instead of `10,000` zatoshis at post-reduction heights. `quoteFee` accepts optional `network` and `height` parameters (`quoteFee(numActions: number, network?: string, height?: number): bigint` in `@zcash-app/sdk`, and `quoteFee(numActions: number, network?: string | undefined | null, height?: number | undefined | null): number` in `@zcash-app/core`). (#46)
+- **Zebra 8.0.0 pin on `lightwalletd` and `zaino` stacks.** Pinned `lightwalletd` and `zaino` regtest stacks (and scaffolded compose files) to `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`); the `full` stack remains on `zfnd/zebra:7.3.0` (`sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) because Zallet expects `zebra-state` v29. (#46)
+- **Lightwalletd v0.7.0 pin.** Upgraded `electriccoinco/lightwalletd` from `v0.6.3` to `v0.7.0` (`sha256:7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe`) across `lightwalletd`, `full`, and scaffolded compose files because `v0.6.3` cannot parse NU8 v7 coinbase blocks (`unknown transaction format`). (#46)
+- **README update.** Rewrote `README.md` for NU8, Zebra `8.0.0` / `7.3.0`, `lightwalletd v0.7.0`, and the miner-account funding path. (#46)
+
+### Known Issues
+- **Live NU8 broadcast untested.** Live testnet and mainnet broadcast of an NU8 transaction has not been verified (regtest NU8 send and read-only testnet/mainnet checks only; see `KNOWN_ISSUES.md`). (#46)
 
 ## [0.1.0-alpha.9] - 2026-12-16
 
