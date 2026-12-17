@@ -318,6 +318,8 @@ Configure and initialize regtest stack tier (default: lightwalletd, or --stack z
 | :--- | :--- | :--- |
 | `--stack <stack>` | Regtest stack tier to run (lightwalletd \| zaino \| full) | `lightwalletd` |
 | `--regtest-path <path>` | Path to regtest docker directory | `` |
+| `--nu8` | Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks) | None |
+| `--nu8-height <height>` | Custom NU8 activation height on regtest (implies --nu8) | `` |
 
 #### `zcash-dev regtest down`
 
@@ -344,6 +346,8 @@ Wipe and reset the regtest blockchain, indexer, and wallet data
 | `--regtest-path <path>` | Path to regtest docker directory | `` |
 | `-y, --yes` | Confirm wiping regtest blockchain without interactive prompt | None |
 | `--dry-run` | Derive and print exact volumes/containers to be wiped without executing | None |
+| `--nu8` | Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks) | None |
+| `--nu8-height <height>` | Custom NU8 activation height on regtest (implies --nu8) | `` |
 
 ---
 
