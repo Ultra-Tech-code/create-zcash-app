@@ -15,7 +15,7 @@
 3. **Live & Stack Verification**:
    - Verified read-only `assertChainIdentity()` and cold-start sync against public testnet (`https://testnet.zec.rocks:443`) and mainnet (`https://zec.rocks:443`) endpoints at NU8 heights.
    - Trialed `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`) on `lightwalletd` and `zaino` stacks and updated their default pins.
-   - Added opt-in NU8 regtest profile (`zcash-dev regtest up --nu8` / `ZCASH_REGTEST_NU8_HEIGHT=5`, `NU8 = 5` in `zebra.toml`) and verified end-to-end V6 NU8 (`0x42e13092`) funding, syncing, sending, and mining via `scripts/trial_nu8_regtest.mjs` with `electriccoinco/lightwalletd:v0.7.0@sha256:7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe` (pinned `lightwalletd v0.6.3` rejects v7 coinbase transactions with `unknown transaction format`).
+   - Added opt-in NU8 regtest profile (`zcash-dev regtest up --nu8` / `ZCASH_REGTEST_NU8_HEIGHT=5`, `NU8 = 5` in `zebra.toml`) and verified end-to-end V6 NU8 (`0x42e13092`) funding, syncing, sending, and mining via `scripts/trial_nu8_regtest.mjs`; pinned `electriccoinco/lightwalletd:v0.7.0@sha256:7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe` across `lightwalletd`, `full`, and scaffolded compose files (`v0.6.3` rejects v7 coinbase transactions with `unknown transaction format`).
    - Verified in-place migration of a funded `0.1.0-alpha.9` regtest DB (`150000000` zatoshis, `1` unspent note, matching Ironwood root and `ext_*` rows), followed by a `10_000_000` zatoshis send from the migrated DB.
 
 ## Remaining Limitations

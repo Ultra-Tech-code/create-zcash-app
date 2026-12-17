@@ -11,6 +11,7 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 ### Changed
 - **Librustzcash crate bump.** Updated `packages/core` to `zcash_client_backend` `0.26.0`, `zcash_client_sqlite` `0.24.0`, `zcash_protocol` `0.12.1`, `zcash_primitives` `0.32.1`, `zcash_keys` `0.18.1`, `orchard` `0.17.0`, `sapling-crypto` `0.10.0`, `shardtree` `0.8.2`, `incrementalmerkletree` `0.9.2`, and `pczt` `0.11.0`; `alpha.9` SQLite wallet databases migrate in place.
 - **Zebra 8.0.0 pin on `lightwalletd` and `zaino` stacks.** Pinned `lightwalletd` and `zaino` regtest stacks (and scaffolded compose files) to `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`); the `full` stack remains on `zfnd/zebra:7.3.0` (`sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e`) because Zallet expects `zebra-state` v29.
+- **Lightwalletd v0.7.0 pin.** Upgraded `electriccoinco/lightwalletd` from `v0.6.3` to `v0.7.0` (`sha256:7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe`) across `lightwalletd`, `full`, and scaffolded compose files because `v0.6.3` cannot parse NU8 v7 coinbase blocks (`unknown transaction format`).
 
 ## [0.1.0-alpha.9] - 2026-12-16
 
