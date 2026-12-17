@@ -2,8 +2,8 @@ name: zcash-regtest-zaino
 
 services:
   zebra:
-    # zfnd/zebra:7.3.0 (digest sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e)
-    image: ${ZEBRA_IMAGE:-zfnd/zebra:7.3.0}
+    # zfnd/zebra:8.0.0 (digest sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571)
+    image: ${ZEBRA_IMAGE:-zfnd/zebra:8.0.0}
     ports:
       - "127.0.0.1:${ZEBRA_RPC_PORT:-39232}:18232"
       - "127.0.0.1:${ZEBRA_HEALTH_PORT:-38080}:8080"

@@ -237,7 +237,7 @@ fn test_phase2_scan_parity_with_reference_tree() {
         "regtest".to_string(),
         ufvk_str,
         Some("acct0".to_string()),
-        None,
+        Some(2),
         None,
     )
     .expect("open phase2");
@@ -348,7 +348,7 @@ fn test_phase2_truncate_to_height_reorg_parity() {
         "regtest".to_string(),
         ufvk_str,
         Some("acct0".to_string()),
-        None,
+        Some(2),
         None,
     )
     .expect("open phase2");

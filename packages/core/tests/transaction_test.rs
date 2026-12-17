@@ -571,7 +571,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
     )
     .unwrap();
     let orchard_sk0 = usk0.orchard();
-    let orchard_fvk0 = FullViewingKey::from(orchard_sk0);
+    let orchard_fvk0 = FullViewingKey::from(orchard_sk0.expect("orchard sk0"));
 
     let rho_bytes: [u8; 32] = hex::decode("f5deed0fb6dd96e01c7f41645329bc287097698b7de8bff9e9605867be0aca1a")
         .unwrap()
@@ -671,7 +671,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
         0.try_into().unwrap(),
     )
     .unwrap();
-    let fvk1 = FullViewingKey::from(usk1.orchard());
+    let fvk1 = FullViewingKey::from(usk1.orchard().expect("orchard sk1"));
     let recipient1 = fvk1.address_at(0u32, Scope::External);
     let out1 = OutputSpec::new(recipient1, NoteValue::from_raw(10_000_000));
 
@@ -683,7 +683,7 @@ fn test_c_live_regtest_broadcast_and_mine() {
 
     let pk = get_shared_proving_key();
     let built = build_and_prove_v6_ironwood_tx(
-        orchard_sk0,
+        orchard_sk0.expect("orchard sk0"),
         vec![spend],
         vec![out1, out2],
         &config,
@@ -887,8 +887,10 @@ fn test_p4_analyze_crate_support_and_two_bundles() {
         Some(ironwood_unproven_zat), // ironwood_bundle
     );
 
-    let precomputed = PrecomputedSighashData::new(tx_for_sighash);
-    let sighash = precomputed.signature_hash(&SignableInput::Shielded);
+    let precomputed = PrecomputedSighashData::new(tx_for_sighash, &()).expect("precompute sighash");
+    let sighash = precomputed
+        .signature_hash(&SignableInput::Shielded)
+        .expect("sighash");
     let sighash_bytes: [u8; 32] = *sighash.as_ref();
     println!("Canonical V6 sighash computed: {}", hex::encode(sighash_bytes));
 
@@ -1005,8 +1007,8 @@ fn test_p6_zip317_fee_parity_with_crate_feerule() {
         let expected_u64 = u64::from(standard_fee);
         let expected_i64 = expected_u64 as i64;
 
-        // 2. Compare against quote_fee(n)
-        let quoted = quote_fee(n as u32).expect("quote_fee");
+        // 2. Compare against quote_fee(n, None, None)
+        let quoted = quote_fee(n as u32, None, None).expect("quote_fee");
         assert_eq!(
             quoted, expected_i64,
             "quote_fee({}) = {}, expected FeeRule::standard() = {}",
@@ -1028,6 +1030,33 @@ fn test_p6_zip317_fee_parity_with_crate_feerule() {
     }
 
     println!("All {} action counts verified strictly identical to FeeRule::standard()!", test_action_counts.len());
+}
+
+#[test]
+fn test_zip317_fee_reduction_heights_mainnet_testnet_regtest() {
+    use zcash_core::compute_zip317_fee_for_height;
+    use zcash_core::consensus::regtest_consensus_params;
+    use zcash_core::wallet_handle::quote_fee;
+    use zcash_protocol::consensus::{BlockHeight, MAIN_NETWORK, TEST_NETWORK};
+
+    // Mainnet reduction at 3,590,000 (ZIP 2009 / ZIP 317 Rev 2 & 3)
+    assert_eq!(quote_fee(2, Some("mainnet".into()), Some(3_589_999)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("mainnet".into()), Some(3_590_000)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&MAIN_NETWORK, BlockHeight::from_u32(3_589_999), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&MAIN_NETWORK, BlockHeight::from_u32(3_590_000), 1, 2).unwrap()), 2_000);
+
+    // Testnet reduction at 4,465,026
+    assert_eq!(quote_fee(2, Some("testnet".into()), Some(4_465_025)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("testnet".into()), Some(4_465_026)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&TEST_NETWORK, BlockHeight::from_u32(4_465_025), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&TEST_NETWORK, BlockHeight::from_u32(4_465_026), 1, 2).unwrap()), 2_000);
+
+    // Regtest reduction at NU7 activation height (2)
+    let regtest = regtest_consensus_params();
+    assert_eq!(quote_fee(2, Some("regtest".into()), Some(1)).unwrap(), 10_000);
+    assert_eq!(quote_fee(2, Some("regtest".into()), Some(2)).unwrap(), 2_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&regtest, BlockHeight::from_u32(1), 1, 2).unwrap()), 10_000);
+    assert_eq!(u64::from(compute_zip317_fee_for_height(&regtest, BlockHeight::from_u32(2), 1, 2).unwrap()), 2_000);
 }
 
 #[test]
@@ -1132,9 +1161,21 @@ fn test_default_tx_expiry_delta_for_nu6_3_and_nu7() {
         "TransactionConfig with Nu7 must expire at target height + NU7_DEFAULT_TX_EXPIRY_DELTA (1121)"
     );
 
+    let nu8_delta = default_tx_expiry_delta(BranchId::Nu8);
+    assert_eq!(
+        nu8_delta, NU7_DEFAULT_TX_EXPIRY_DELTA,
+        "Nu8 delta must match crate constant NU7_DEFAULT_TX_EXPIRY_DELTA (120)"
+    );
+    let config_nu8 = TransactionConfig::new(BranchId::Nu8, dummy_anchor, tip, None);
+    assert_eq!(
+        config_nu8.expiry_height,
+        BlockHeight::from_u32(1_001 + NU7_DEFAULT_TX_EXPIRY_DELTA),
+        "TransactionConfig with Nu8 must expire at target height + NU7_DEFAULT_TX_EXPIRY_DELTA (1121)"
+    );
+
     println!(
-        "Verified: Nu6_3 delta = {} (BLOSSOM_DEFAULT_TX_EXPIRY_DELTA), Nu7 delta = {} (NU7_DEFAULT_TX_EXPIRY_DELTA)",
-        nu6_3_delta, nu7_delta
+        "Verified: Nu6_3 delta = {} (BLOSSOM_DEFAULT_TX_EXPIRY_DELTA), Nu7 delta = {}, Nu8 delta = {} (NU7_DEFAULT_TX_EXPIRY_DELTA)",
+        nu6_3_delta, nu7_delta, nu8_delta
     );
 }
 
@@ -1265,5 +1306,61 @@ fn test_fee_acceptance_on_regtest_node() {
         println!("\n=== {} (fee: {} zatoshis) ===", label, fee);
         println!("Response: {}", res_str.trim());
     }
+}
+
+#[test]
+fn test_build_testnet_tx_at_nu8_height_uses_nu8_v6_and_no_sapling() {
+    use zcash_primitives::transaction::builder::NU7_DEFAULT_TX_EXPIRY_DELTA;
+    use zcash_protocol::consensus::TEST_NETWORK;
+
+    assert_eq!(
+        TxVersion::suggested_for_branch(BranchId::Nu8),
+        TxVersion::V6,
+        "zcash_primitives 0.32.1 TxVersion::suggested_for_branch(BranchId::Nu8) must be V6"
+    );
+
+    let (sk, fvk, note1, path1, _note2, _path2, anchor) = setup_in_memory_tree_and_notes();
+    let spend = SpendInput::new(note1, path1);
+
+    let recipient_sk = SpendingKey::from_bytes([88u8; 32]).unwrap();
+    let recipient_fvk = FullViewingKey::from(&recipient_sk);
+    let recipient_addr = recipient_fvk.address_at(0u32, Scope::External);
+    let change_addr = fvk.address_at(0u32, Scope::Internal);
+
+    let nu8_target = BlockHeight::from_u32(4_726_000);
+    let config = TransactionConfig::for_target_height(&TEST_NETWORK, anchor, nu8_target, None);
+    assert_eq!(config.branch_id, BranchId::Nu8);
+    assert_eq!(u32::from(config.branch_id), 0x42e1_3092);
+    assert_eq!(
+        config.expiry_height,
+        BlockHeight::from_u32(4_726_000 + NU7_DEFAULT_TX_EXPIRY_DELTA)
+    );
+
+    let pk = get_shared_proving_key();
+    let built = build_and_prove_v6_ironwood_tx(
+        &sk,
+        vec![spend],
+        vec![
+            OutputSpec::new(recipient_addr, NoteValue::from_raw(400_000)),
+            OutputSpec::new(change_addr, NoteValue::from_raw(90_000)),
+        ],
+        &config,
+        pk,
+    )
+    .expect("build NU8 V6 Ironwood transaction");
+
+    assert_eq!(built.transaction.version(), TxVersion::V6);
+    assert_eq!(built.transaction.consensus_branch_id(), BranchId::Nu8);
+    assert!(
+        built.transaction.sapling_bundle().is_none(),
+        "ZIP 219: NU8 transactions must not add value to Sapling"
+    );
+    assert!(built.transaction.ironwood_bundle().is_some());
+
+    let reparsed =
+        Transaction::read(&built.raw_bytes[..], BranchId::Nu8).expect("read V6 tx with Nu8 branch");
+    assert_eq!(reparsed.txid(), built.txid);
+    assert_eq!(reparsed.consensus_branch_id(), BranchId::Nu8);
+    assert!(reparsed.sapling_bundle().is_none());
 }
 

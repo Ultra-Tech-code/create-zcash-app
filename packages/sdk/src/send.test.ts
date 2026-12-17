@@ -707,6 +707,14 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
       const expectedActions = Math.max(n, 2);
       const expectedFee = BigInt(expectedActions) * 5000n;
       expect(fee).toBe(expectedFee);
+
+      // Height-aware Revision 2/3 fee checks across reduction boundaries
+      expect(quoteFee(n, 'mainnet', 3_589_999)).toBe(BigInt(expectedActions) * 5000n);
+      expect(quoteFee(n, 'mainnet', 3_590_000)).toBe(BigInt(expectedActions) * 1000n);
+      expect(quoteFee(n, 'testnet', 4_465_025)).toBe(BigInt(expectedActions) * 5000n);
+      expect(quoteFee(n, 'testnet', 4_465_026)).toBe(BigInt(expectedActions) * 1000n);
+      expect(quoteFee(n, 'regtest', 1)).toBe(BigInt(expectedActions) * 5000n);
+      expect(quoteFee(n, 'regtest', 2)).toBe(BigInt(expectedActions) * 1000n);
     }
   });
 

@@ -199,9 +199,11 @@ function reverseTxid(hexTxid: string): string;
 ### `quoteFee()`
 
 Returns the standard ZIP 317 fee for a transaction with the given number of actions.
+When `network` is provided, evaluates the fee rule for that network at `height`
+(defaulting to post-reduction height when `height` is omitted).
 
 ```typescript
-function quoteFee(numActions: number): bigint;
+function quoteFee(numActions: number, network?: string, height?: number): bigint;
 ```
 
 ### `warmupProver()`

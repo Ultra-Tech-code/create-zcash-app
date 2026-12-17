@@ -357,7 +357,7 @@ export async function executeSend(
   }
 
   const amountZatoshis = parseZecToZatoshis(options.amount);
-  const feeZatoshis = quoteFee(2);
+  const feeZatoshis = quoteFee(2, network);
 
   // Dry run mode (default when --yes is not set)
   if (!options.yes) {
@@ -1457,12 +1457,48 @@ const regtestCmd = program
   .command('regtest')
   .description('Regtest environment management commands');
 
+function resolveRegtestNu8Height(options: { nu8?: boolean; nu8Height?: string }, stack: string): number | null {
+  const rawOpt = (options.nu8Height || '').trim();
+  const rawEnv = (process.env.ZCASH_REGTEST_NU8_HEIGHT || '').trim();
+  const enabled = !!options.nu8 || rawOpt.length > 0 || rawEnv.length > 0;
+  if (!enabled) return null;
+  if (stack === 'full') {
+    console.error('❌ --nu8 / ZCASH_REGTEST_NU8_HEIGHT is not supported on the full stack (Zebra 7.3.0). Use --stack lightwalletd or --stack zaino.');
+    process.exit(1);
+  }
+  const rawVal = rawOpt || rawEnv || '5';
+  const parsed = Number.parseInt(rawVal, 10);
+  if (!Number.isInteger(parsed) || parsed < 2) {
+    console.error(`❌ Invalid NU8 activation height "${rawVal}": must be an integer >= 2.`);
+    process.exit(1);
+  }
+  return parsed;
+}
+
+function updateZebraTomlActivation(zebraConfig: string, nu8Height: number | null): string {
+  // Remove any existing NU8 line so switching back to default NU7-only is clean
+  let updated = zebraConfig.replace(/^\s*NU8\s*=.*\r?\n?/gm, '');
+  if (nu8Height !== null) {
+    if (/^\s*NU7\s*=\s*\d+/m.test(updated)) {
+      updated = updated.replace(/^(\s*NU7\s*=\s*\d+\s*)$/m, `$1\nNU8 = ${nu8Height}`);
+    } else if (updated.includes('[network.testnet_parameters.activation_heights]')) {
+      updated = updated.replace(
+        '[network.testnet_parameters.activation_heights]',
+        `[network.testnet_parameters.activation_heights]\nNU8 = ${nu8Height}`
+      );
+    }
+  }
+  return updated;
+}
+
 regtestCmd
   .command('up')
   .alias('setup')
   .description('Configure and initialize regtest stack tier (default: lightwalletd, or --stack zaino | full)')
   .option('--stack <stack>', 'Regtest stack tier to run (lightwalletd | zaino | full)', 'lightwalletd')
   .option('--regtest-path <path>', 'Path to regtest docker directory', '')
+  .option('--nu8', 'Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks)')
+  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest (implies --nu8)', '')
   .action(async (options) => {
     let stack = (options.stack || 'lightwalletd').toLowerCase();
     if (stack === 'nu7') stack = 'lightwalletd';
@@ -1472,6 +1508,7 @@ regtestCmd
       );
       process.exit(1);
     }
+    const nu8Height = resolveRegtestNu8Height(options, stack);
     const rawPath = options.regtestPath;
     let regtestDir: string;
     try {
@@ -1534,8 +1571,12 @@ regtestCmd
           zebraConfig = zebraConfig.replace('[mining]', `[mining]\nminer_memo = "regtest"`);
         }
       }
+      zebraConfig = updateZebraTomlActivation(zebraConfig, nu8Height);
       fs.writeFileSync(zebraTomlPath, zebraConfig);
       console.log(`✅ Updated ${path.basename(zebraTomlPath)} with Account 0 miner address.`);
+      if (nu8Height !== null) {
+        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (set ZCASH_REGTEST_NU8_HEIGHT=${nu8Height} for SDK/core).`);
+      }
     }
 
     console.log(`\n🐳 Starting ${stack.toUpperCase()} Regtest containers...`);
@@ -1616,9 +1657,12 @@ regtestCmd
   .option('--regtest-path <path>', 'Path to regtest docker directory', '')
   .option('-y, --yes', 'Confirm wiping regtest blockchain without interactive prompt')
   .option('--dry-run', 'Derive and print exact volumes/containers to be wiped without executing')
+  .option('--nu8', 'Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks)')
+  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest (implies --nu8)', '')
   .action(async (options) => {
     let stack = (options.stack || 'lightwalletd').toLowerCase();
     if (stack === 'nu7') stack = 'lightwalletd';
+    const nu8Height = resolveRegtestNu8Height(options, stack);
     const rawPath = options.regtestPath;
     let regtestDir: string;
     try {
@@ -1704,6 +1748,15 @@ regtestCmd
 
     console.log(`\n=== 🧹 Wiping Regtest Blockchain in ${regtestDir} ===\n`);
     execSync(`cd "${regtestDir}" && docker compose down -v`, { stdio: 'inherit' });
+
+    const zebraTomlPath = path.join(regtestDir, 'zebra.toml');
+    if (fs.existsSync(zebraTomlPath)) {
+      const updatedToml = updateZebraTomlActivation(fs.readFileSync(zebraTomlPath, 'utf8'), nu8Height);
+      fs.writeFileSync(zebraTomlPath, updatedToml);
+      if (nu8Height !== null) {
+        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (set ZCASH_REGTEST_NU8_HEIGHT=${nu8Height} for SDK/core).`);
+      }
+    }
 
     console.log(`\n=== 🛠️  Reinitializing fresh ${stack.toUpperCase()} chain via regtest-init.sh ===\n`);
     const initScript = path.join(regtestDir, 'regtest-init.sh');

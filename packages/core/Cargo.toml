@@ -13,19 +13,19 @@ napi = { version = "3", default-features = false, features = ["napi4", "dyn-symb
 napi-derive = "3"
 bip0039 = { version = "0.12", features = ["all-languages"] }
 rand = "0.10"
-orchard = "0.16.0"
-sapling-crypto = { version = "0.9.0", default-features = false }
-zcash_address = "0.14.0"
-zcash_keys = { version = "0.17.0", features = ["orchard", "sapling", "transparent-inputs"] }
-zcash_protocol = { version = "0.11.0", features = ["local-consensus"] }
-zcash_primitives = "0.31.0"
+orchard = "0.17.0"
+sapling-crypto = { version = "0.10.0", default-features = false }
+zcash_address = "0.15.1"
+zcash_keys = { version = "0.18.1", features = ["orchard", "sapling", "transparent-inputs"] }
+zcash_protocol = { version = "0.12.1", features = ["local-consensus"] }
+zcash_primitives = "0.32.1"
 hex = "0.4"
 thiserror = "2"
-zcash_client_backend = { version = "0.25.0", features = ["orchard", "sync-decryptor", "unstable-serialization"] }
-zcash_client_sqlite = { version = "0.23.0", features = ["multicore", "orchard", "serde", "transparent-inputs"] }
+zcash_client_backend = { version = "0.26.0", features = ["orchard", "sync-decryptor", "unstable-serialization"] }
+zcash_client_sqlite = { version = "0.24.0", features = ["multicore", "orchard", "serde", "transparent-inputs"] }
 zcash_note_encryption = "0.5"
-incrementalmerkletree = "0.9"
-shardtree = "0.8"
+incrementalmerkletree = "0.9.2"
+shardtree = "0.8.2"
 rusqlite = { version = "^0.37", features = ["bundled"] }
 schemerz = "0.3"
 schemerz-rusqlite = "0.371"
@@ -34,7 +34,7 @@ prost = "0.14"
 time = "0.3"
 
 [dev-dependencies]
-zcash_transparent = "0.11.0"
+zcash_transparent = "0.13.1"
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
 tempfile = "3"

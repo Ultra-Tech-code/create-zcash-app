@@ -2,9 +2,12 @@
 
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/Ultra-Tech-code/create-zcash-app)
 
-A scaffolder, TypeScript SDK, Rust crypto core, and developer dashboard for building shielded Zcash applications with **NU7** as the default network upgrade cohort.
+A scaffolder, TypeScript SDK, Rust crypto core, and developer dashboard for building shielded Zcash applications. Regtest defaults to **NU7** (opt-in NU8 via `zcash-dev regtest up --nu8`), while `testnet` and `mainnet` follow **NU8** (`0x42e13092` at block `4,726,000` on testnet and `3,685,000` on mainnet).
 
-Supports both the **Orchard** and post-NU6.3 **Ironwood** pools with deterministic key derivation, compact action trial-decryption, and local regtest developer tooling.
+Supports both the **Orchard** and post-NU6.3 **Ironwood** pools with deterministic key derivation, compact action trial-decryption, v6 transaction sending (including under NU8), v7 transaction decoding/decryption, and local regtest developer tooling.
+
+> [!NOTE]
+> **Alpha status**: This project is in active alpha (`npm` `latest` tag). See [KNOWN_ISSUES.md](KNOWN_ISSUES.md), [CHANGELOG.md](CHANGELOG.md), and the [Documentation](docs/src/SUMMARY.md) for current limitations and unverified paths (including live mainnet/testnet broadcast).
 
 ---
 
@@ -32,7 +35,7 @@ zcash_scafolder/
 
 ### 1. `@zcash-app/core` (Rust Crypto Core)
 - Built with `napi-rs` to provide native Node.js bindings across macOS, Linux, and Windows.
-- Implements NU7 / NU6.3 key derivation, decryption, and wallet operations (`orchard` 0.16.0, `zcash_primitives` 0.31.0, `zcash_keys` 0.17.0, `zcash_address` 0.14.0, `zcash_protocol` 0.11.0, `zcash_client_backend` 0.25.0, `shardtree` 0.8.0, `incrementalmerkletree` 0.9.0).
+- Implements NU8 / NU7 / NU6.3 key derivation, v6 sending, v7 transaction decoding/decryption, and wallet operations (crate pins in [packages/core/Cargo.toml](packages/core/Cargo.toml)).
 - **Features**:
   - `deriveAccountFromMnemonic`: Derives Unified Address (`uregtest1...`, `utest1...`) and UFVK (`uviewregtest1...`).
   - `getAddressFromUfvk`: Derives default and diversified addresses.
@@ -65,7 +68,7 @@ zcash-dev fund <UNIFIED_ADDRESS> 1.0
 ```
 
 > [!NOTE]
-> `zcash-dev mine` generates coinbase rewards via Zebra. Note that `zcash-dev fund` (via `z_sendmany`) requires 100 blocks of coinbase maturity and an active Zallet account with spendable balance.
+> `zcash-dev mine` generates coinbase rewards via Zebra. On the `lightwalletd` and `zaino` stacks, `zcash-dev fund` uses the shared miner-account funding path (`dev.fundFromMiner` via `@zcash-app/sdk`); on the `full` stack it uses Zallet (`z_sendmany`) when reachable and falls back to the miner path otherwise. Funding requires 100 blocks of coinbase maturity (mined automatically by `zcash-dev regtest up`).
 
 ### 4. `@zcash-app/dashboard` (Developer Dashboard)
 A glassmorphic Next.js App Router UI providing real-time visibility into your Zcash stack (runs on port **3050**, distinct from scaffolded applications on port **3000**):
@@ -74,7 +77,7 @@ A glassmorphic Next.js App Router UI providing real-time visibility into your Zc
 - **Transactions**: Live list of incoming notes detected by trial-decryption, isolated by network preset.
 - **Background Sync**: Non-blocking status API (`/api/sync/status`) responding in < 5s with scanned progress and pending/failed fetch metrics.
 - **Security Notice**: Memos and counterparties are stored in plaintext in the SQLite wallet DB (`~/.zcash-app/dashboard/`); directory permissions are strictly 0700 and database file permissions are strictly 0600.
-- **Explorer**: Integrated transaction and block inspector supporting NU7 consensus branches and local Zebra cookie authentication.
+- **Explorer**: Integrated transaction and block inspector supporting NU8 / NU7 consensus branches, v7 transaction decoding, and local Zebra cookie authentication.
 - **Running the Dashboard**: Run `pnpm dashboard` in any scaffolded project (powered by `zcash-dev`), or run from the cloned repository:
   ```bash
   pnpm --filter @zcash-app/dashboard run dev
@@ -85,14 +88,14 @@ A glassmorphic Next.js App Router UI providing real-time visibility into your Zc
 ### 5. `create-zcash-app` (Scaffolder CLI)
 Scaffold new shielded applications with guided network and indexer configuration:
 ```bash
-npx create-zcash-app my-shielded-app
+npx create-zcash-app@latest my-shielded-app
 ```
 
 **Interactive Prompts & Defaults**:
 1. **Network**:
-   - `regtest` (**Default** — instant standalone NU7 local chain on `127.0.0.1:39067`, 100% offline).
-   - `testnet` (Public staging on `testnet.zec.rocks:443` with TAZ).
-   - `mainnet` (⚠️ **Experimental** — production with real ZEC).
+   - `regtest` (**Default** — instant standalone NU7 local chain on `127.0.0.1:39067`, 100% offline; opt-in NU8 via `zcash-dev regtest up --nu8`).
+   - `testnet` (Public staging on `testnet.zec.rocks:443` with TAZ; NU8 active at `4,726,000`).
+   - `mainnet` (⚠️ **Experimental** — production with real ZEC; NU8 active at `3,685,000`).
 2. **Template**: `nextjs-fullstack` (Next.js full-stack shielded application).
 3. **Connection Mode** (for testnet/mainnet):
    - 🌐 **Remote Public Indexer** (e.g. `testnet.zec.rocks:443`, `zec.rocks:443`) — Zero-install, no node required.
@@ -115,15 +118,15 @@ npx zcash-dev switch regtest
 ```
 Automatically updates `.env.local` and `zcash.config.json`.
 
-### 7. Automated Regtest Setup CLI (`zcash-dev regtest setup`)
-Automates the local Z3 regtest environment after a fresh clone or volume wipe:
+### 7. Automated Regtest Setup CLI (`zcash-dev regtest up`)
+Automates the local regtest environment (`lightwalletd` default, `zaino`, or `full`) after a fresh clone or volume wipe:
 ```bash
-npx zcash-dev regtest setup
+npx zcash-dev regtest up
+# Opt-in NU8 regtest (lightwalletd or zaino stacks):
+npx zcash-dev regtest up --nu8
 ```
-- Sets `miner_address` in Zebra configuration to the Zallet wallet account's Unified Address.
-- Sets `miner_memo = "regtest"` in `[mining]`.
-- Creates the default Zallet account if missing.
-- Mines initial blocks for coinbase maturity so funds are immediately spendable by `dev.fund`.
+- Sets `miner_address` in Zebra configuration (`zebra.toml`) to Account 0's Unified Address and `miner_memo = "regtest"` in `[mining]`.
+- Mines initial blocks (up to height 110) for coinbase maturity so funds are immediately spendable by `zcash-dev fund`.
 
 ---
 
@@ -131,12 +134,12 @@ npx zcash-dev regtest setup
 
 | Preset | Network | Consensus / Upgrade | Status | Endpoint | Mining / RPC |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `regtest-lightwalletd` | `regtest` | **NU7** (Active at block 2) | Active (Default) | `127.0.0.1:39067` | `http://127.0.0.1:39232` |
-| `regtest-zaino` | `regtest` | **NU7** | Experimental | `127.0.0.1:38137` | `http://127.0.0.1:39232` |
+| `regtest-lightwalletd` | `regtest` | **NU7** default (`--nu8` opt-in) | Active (Default) | `127.0.0.1:39067` | `http://127.0.0.1:39232` |
+| `regtest-zaino` | `regtest` | **NU7** default (`--nu8` opt-in) | Experimental | `127.0.0.1:38137` | `http://127.0.0.1:39232` |
 | `regtest-full` | `regtest` | **NU7** | Active (Zallet + lwd) | `127.0.0.1:39067` | `http://127.0.0.1:39232` / `:8182` |
-| `testnet` | `testnet` | **NU7** | Active | `testnet.zec.rocks:443` | QuickNode / Secondary |
-| `testnet-local` | `testnet` | **NU7** | Active (Local) | `127.0.0.1:39167` | `http://127.0.0.1:18232` (cookie auth) |
-| `mainnet` | `mainnet` | **NU7** | ⚠️ **Experimental** | `zec.rocks:443` | Public indexer |
+| `testnet` | `testnet` | **NU8** (`0x42e13092` @ `4,726,000`) | Active (live broadcast untested) | `testnet.zec.rocks:443` | QuickNode / Secondary |
+| `testnet-local` | `testnet` | **NU8** (`0x42e13092` @ `4,726,000`) | Active (Local) | `127.0.0.1:39167` | `http://127.0.0.1:18232` (cookie auth) |
+| `mainnet` | `mainnet` | **NU8** (`0x42e13092` @ `3,685,000`) | ⚠️ **Experimental** (live broadcast untested) | `zec.rocks:443` | Public indexer |
 
 ---
 
@@ -167,10 +170,10 @@ the native addon fails instead of silently falling back to a slower implementati
 3. **pnpm**: `v9+` or `v11+` (`corepack enable`).
 4. **Node & Indexer (Optional for Remote Mode)**:
    - **Remote Mode (testnet / mainnet)**: No local node required. Connects directly over TLS to public indexers (`testnet.zec.rocks:443`, `zec.rocks:443`).
-   - **Local Regtest Mode (Three Tiers, only one active at a time)** — the Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended:
-     - **Tier 1: Lightwalletd (Default)**: Zebra 7.3.0 + Lightwalletd on `127.0.0.1:39067` (Zebra RPC on `39232`).
-     - **Tier 2: Zaino (Experimental)**: Zebra 7.3.0 + Zaino `feat/nu7` on `127.0.0.1:38137` (built from source with RPC backend; works against a remote Zebra RPC; direct state-reader mode is not offered in this stack, though direct mode exists upstream and is documented only in the spike). Uses unencrypted plain-text gRPC (`no_tls_use_unencrypted_traffic`) strictly for local regtest; never expose or use for testnet/mainnet.
-     - **Tier 3: Full Stack**: Zebra 7.3.0 + Zallet beta.4 (`8182`) + Lightwalletd (`39067`).
+   - **Local Regtest Mode (Three Tiers, only one active at a time)**:
+     - **Tier 1: Lightwalletd (Default)**: Zebra `8.0.0` + Lightwalletd `v0.7.0` on `127.0.0.1:39067` (Zebra RPC on `39232`).
+     - **Tier 2: Zaino (Experimental)**: Zebra `8.0.0` + Zaino `feat/nu7` on `127.0.0.1:38137` (built from source with RPC backend; works against a remote Zebra RPC; direct state-reader mode is not offered in this stack, though direct mode exists upstream and is documented only in the spike). Uses unencrypted plain-text gRPC (`no_tls_use_unencrypted_traffic`) strictly for local regtest; never expose or use for testnet/mainnet.
+     - **Tier 3: Full Stack**: Zebra `7.3.0` + Zallet beta.4 (`8182`) + Lightwalletd `v0.7.0` (`39067`). Note: `full` stays on Zebra `7.3.0` because Zallet expects `zebra-state` v29; the Zebra `7.3.0` pin is for regtest/local stacks only and is not a mainnet node recommendation (the mainnet Zebra 7.x support window has ended).
 
 ---
 
@@ -180,7 +183,7 @@ the native addon fails instead of silently falling back to a slower implementati
 
 ```bash
 # Clone the repository
-git clone https://github.com/0xblackadam/create-zcash-app.git
+git clone https://github.com/Ultra-Tech-code/create-zcash-app.git
 cd create-zcash-app
 
 # Install all workspace dependencies
@@ -210,7 +213,7 @@ Open [http://localhost:3050](http://localhost:3050) to view chain state, inspect
 
 ## Verified Ironwood & Regtest Facts
 
-- **NU7 is the default**: All new projects and endpoints default to NU7.
+- **NU7 default on regtest, NU8 on testnet/mainnet**: Regtest defaults to NU7 (opt-in NU8 via `zcash-dev regtest up --nu8`); testnet (`4,726,000`) and mainnet (`3,685,000`) follow NU8 (`0x42e13092`), supporting sync/scan, v6 send, and v7 decode/decrypt (live mainnet/testnet broadcast not yet verified; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **Unified Address receivers**: There is **no distinct Ironwood receiver type** in a Unified Address. An ordinary Orchard receiver routes outputs into the Ironwood pool automatically.
 - **Values**: All balance values in `@zcash-app/sdk` are represented as `bigint` zatoshis (`1 ZEC = 100,000,000 zatoshis`).
 - **Server-side Security**: Spending keys and native crypto addons remain strictly server-side. The dashboard and browser clients communicate only with backend API routes and only handle view keys or addresses.

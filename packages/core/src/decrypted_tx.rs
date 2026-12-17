@@ -309,8 +309,8 @@ pub fn internal_decode_transaction(
     let mut ironwood_anchor = None;
 
     let (t_in, t_out) = if let Some(tb) = tx.transparent_bundle() {
-        let vin_len = tb.vin.len() as u32;
-        let vout_len = tb.vout.len() as u32;
+        let vin_len = tb.vin().len() as u32;
+        let vout_len = tb.vout().len() as u32;
         if vin_len > 0 || vout_len > 0 {
             pools.push("transparent".to_string());
         }

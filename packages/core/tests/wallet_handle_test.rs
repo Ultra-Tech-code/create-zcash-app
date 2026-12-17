@@ -71,7 +71,7 @@ fn test_wallet_handle_lifecycle_and_async_scan() {
         "regtest".to_string(),
         ufvk_str,
         Some("account0".to_string()),
-        None,
+        Some(2),
         None,
     ).expect("open wallet handle");
 

@@ -297,4 +297,70 @@ describe('Stage 2b: Offline Unit Tests - Full Tx Fetching, Deduplication, Reorg 
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it('fetches and decrypts NU8 v7 transaction without marking ext_tx_fetch_queue failed', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zcash-sdk-v7-fetch-'));
+    try {
+      const testnetAcct = accountFromMnemonic(
+        'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',
+        0,
+        'testnet'
+      );
+      const testnetUfvk = testnetAcct.getUnifiedFullViewingKey();
+      const dbPath = path.join(tmpDir, 'testnet_v7.db');
+      const wallet = WalletHandle.open(dbPath, 'testnet', testnetUfvk, 'acct0', 4751000);
+
+      const v7Bytes = fs.readFileSync(
+        path.resolve(__dirname, '../../core/tests/fixtures/testnet_nu8_v7_4751000.bin')
+      );
+      const txidHex = '4353bfae878e34d718f2935e6386120d9fb4585f4378c2aeebd4398e716615b8';
+      const internalHash = Buffer.from(txidHex, 'hex').reverse();
+
+      vi.spyOn(wallet, 'getTouchedTransactions').mockReturnValue([
+        { txidBytes: internalHash, height: 4751000 },
+      ]);
+      vi.spyOn(wallet, 'scanBlocks').mockResolvedValue({
+        status: 'synced',
+        lastScannedHeight: 4751000,
+        notesDetected: 1,
+      } as any);
+
+      const mockClient = {
+        config: { network: 'testnet', endpoint: 'https://testnet.zec.rocks:443' },
+        safeEndpoint: 'testnet.zec.rocks:443',
+        getInfo: vi.fn().mockResolvedValue({ blockHeight: '4751000', consensusBranchId: '42e13092' }),
+        getRawBlockRange: vi.fn().mockImplementation(() => ({
+          [Symbol.asyncIterator]: async function* () {
+            yield Buffer.alloc(10);
+          },
+        })),
+        getTransaction: vi.fn().mockResolvedValue({ data: v7Bytes, height: '4751000' }),
+        getTreeState: vi.fn().mockResolvedValue({
+          network: 'test',
+          height: '4750999',
+          hash: '00'.repeat(32),
+          time: 1000,
+          saplingTree: '00',
+          orchardTree: '00',
+          ironwoodTree: '000000',
+        } as TreeState),
+      } as unknown as ZcashClient;
+
+      const syncRes = await syncWallet(mockClient, wallet, {
+        startHeight: 4751000,
+        endHeight: 4751000,
+        ufvk: testnetUfvk,
+        network: 'testnet',
+        verifyRootAtTip: false,
+      });
+
+      const counts = wallet.getTxFetchCounts();
+      expect(counts.failedCount).toBe(0);
+      expect(counts.pendingCount).toBe(0);
+      expect(syncRes.failedFetches).toBe(0);
+      expect(syncRes.pendingFetches).toBe(0);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

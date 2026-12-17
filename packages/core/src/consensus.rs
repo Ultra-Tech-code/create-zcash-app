@@ -16,28 +16,56 @@ pub enum ConsensusError {
     Nu7NotActivated(String),
 }
 
+/// Default regtest consensus parameters: activates through NU7 at height 2,
+/// leaving `Nu8` unactivated (`None`) so Zebra 7.3.0 regtest stacks continue to report `0x77190ad9`.
+const DEFAULT_REGTEST_PARAMS: LocalNetwork = match LocalNetwork::new(&[
+    (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+    (NetworkUpgrade::Nu7, BlockHeight::from_u32(2)),
+]) {
+    Ok(p) => p,
+    Err(_) => panic!("invalid default regtest parameters"),
+};
+
 /// Sourced consensus parameters for Regtest, matching Zebra's regtest configuration
 /// (`[network.testnet_parameters.activation_heights]` where NU7 = 2).
+/// When `ZCASH_REGTEST_NU8_HEIGHT` is set to a positive integer, activates NU8 at that height
+/// (clamped to at least 2) for opt-in NU8 regtest testing.
 pub fn regtest_consensus_params() -> LocalNetwork {
-    regtest_consensus_params_with_nu7(Some(2))
+    if let Ok(raw) = std::env::var("ZCASH_REGTEST_NU8_HEIGHT") {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() {
+            if let Ok(nu8) = trimmed.parse::<u32>() {
+                return regtest_consensus_params_with_upgrades(Some(2), Some(nu8.max(2)));
+            }
+        }
+    }
+    DEFAULT_REGTEST_PARAMS
+}
+
+/// Sourced consensus parameters for Regtest with explicit NU7 and optional NU8 activation heights.
+pub fn regtest_consensus_params_with_upgrades(
+    nu7_activation: Option<u32>,
+    nu8_activation: Option<u32>,
+) -> LocalNetwork {
+    let nu7 = nu7_activation.unwrap_or(2).max(1);
+    match nu8_activation {
+        Some(nu8) => LocalNetwork::new(&[
+            (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+            (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
+            (NetworkUpgrade::Nu8, BlockHeight::from_u32(nu8.max(nu7))),
+        ])
+        .unwrap_or(DEFAULT_REGTEST_PARAMS),
+        None => LocalNetwork::new(&[
+            (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
+            (NetworkUpgrade::Nu7, BlockHeight::from_u32(nu7)),
+        ])
+        .unwrap_or(DEFAULT_REGTEST_PARAMS),
+    }
 }
 
 /// Sourced consensus parameters for Regtest with explicit NU7 activation height.
 pub fn regtest_consensus_params_with_nu7(nu7_activation: Option<u32>) -> LocalNetwork {
-    let nu7 = nu7_activation.unwrap_or(2);
-    LocalNetwork {
-        overwinter: Some(BlockHeight::from_u32(1)),
-        sapling: Some(BlockHeight::from_u32(1)),
-        blossom: Some(BlockHeight::from_u32(1)),
-        heartwood: Some(BlockHeight::from_u32(1)),
-        canopy: Some(BlockHeight::from_u32(1)),
-        nu5: Some(BlockHeight::from_u32(2)),
-        nu6: Some(BlockHeight::from_u32(2)),
-        nu6_1: Some(BlockHeight::from_u32(2)),
-        nu6_2: Some(BlockHeight::from_u32(2)),
-        nu6_3: Some(BlockHeight::from_u32(2)),
-        nu7: Some(BlockHeight::from_u32(nu7)),
-    }
+    regtest_consensus_params_with_upgrades(nu7_activation, None)
 }
 
 /// Retrieves the NU6.3 pool activation height from consensus parameter structures.
@@ -99,6 +127,25 @@ pub fn get_nu7_activation_height(network: &str) -> Result<u32, ConsensusError> {
 /// Retrieves the official 32-bit Consensus Branch ID for NU7 (0x77190ad9).
 pub fn get_nu7_branch_id() -> u32 {
     u32::from(BranchId::Nu7)
+}
+
+/// Retrieves the official 32-bit Consensus Branch ID for NU8 (0x42e13092).
+pub fn get_nu8_branch_id() -> u32 {
+    u32::from(BranchId::Nu8)
+}
+
+/// Retrieves the NU8 activation height for a network (`None` on default regtest).
+/// Mainnet: 3,685,000; Testnet: 4,726,000; Regtest: None (defaults to NU7).
+pub fn get_nu8_activation_height(network: &str) -> Result<Option<u32>, ConsensusError> {
+    match network.to_ascii_lowercase().as_str() {
+        "main" | "mainnet" => Ok(MAIN_NETWORK.activation_height(NetworkUpgrade::Nu8).map(u32::from)),
+        "test" | "testnet" => Ok(TEST_NETWORK.activation_height(NetworkUpgrade::Nu8).map(u32::from)),
+        "regtest" | "regtest-nu7" | "regtest_nu7" => {
+            let params = regtest_consensus_params();
+            Ok(params.activation_height(NetworkUpgrade::Nu8).map(u32::from))
+        }
+        other => Err(ConsensusError::UnknownNetwork(other.to_string())),
+    }
 }
 
 /// Derives the expected 32-bit Consensus Branch ID for a given network and block height

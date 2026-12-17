@@ -119,7 +119,7 @@ fn get_fixture() -> &'static TestFixture {
 
         println!("  Building transaction 1 with OvkPolicy::SenderFvk...");
         let tx1_sender_fvk = build_and_prove_v6_ironwood_tx(
-            orchard_sk_sender,
+            orchard_sk_sender.expect("orchard sk"),
             vec![spend1],
             vec![out_recipient, out_change],
             &config,
@@ -157,7 +157,7 @@ fn get_fixture() -> &'static TestFixture {
 
         let config2 = TransactionConfig::new(BranchId::Nu7, anchor2, tip, None);
         let tx2_ovk_none = build_and_prove_v6_ironwood_tx(
-            orchard_sk_sender,
+            orchard_sk_sender.expect("orchard sk"),
             vec![spend2],
             vec![out_recipient_no_ovk, out_change2],
             &config2,
@@ -277,11 +277,8 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
     let orig_tx = zcash_primitives::transaction::Transaction::read(cursor, BranchId::Nu6_3).expect("read tx");
 
     let tx_in = TxIn::from_parts(OutPoint::new([1u8; 32], 0), Script::default(), 0xffffffff);
-    let transparent_bundle_with_input = TransparentBundle {
-        vin: vec![tx_in],
-        vout: vec![],
-        authorization: TransparentAuth,
-    };
+    let transparent_bundle_with_input =
+        TransparentBundle::from_legacy_parts(vec![tx_in], vec![], TransparentAuth);
 
     let iw_bundle = orig_tx.ironwood_bundle().cloned().expect("ironwood bundle");
     let tx_data: TransactionData<Authorized> = TransactionData::from_parts_v6(
@@ -316,11 +313,8 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
         Zatoshis::from_u64(5_000).expect("valid zat"),
         Script::default(),
     );
-    let transparent_bundle_output_only = TransparentBundle {
-        vin: vec![],
-        vout: vec![tx_out],
-        authorization: TransparentAuth,
-    };
+    let transparent_bundle_output_only =
+        TransparentBundle::from_legacy_parts(vec![], vec![tx_out], TransparentAuth);
 
     // Re-map ironwood bundle value balance to 15,000 zat
     let iw_bundle_mapped = iw_bundle
@@ -348,4 +342,50 @@ fn test_decrypt_transaction_fee_with_transparent_part() {
         Some(10_000),
         "Fee must be computed as sum of transparent output (-5000) and Ironwood balance (+15000) = 10000"
     );
+}
+
+#[test]
+fn test_decode_and_decrypt_real_nu8_v7_and_pre_nu8_v6_fixtures() {
+    use zcash_core::decrypted_tx::internal_decode_transaction;
+    use zcash_core::internal_derive_account_from_mnemonic;
+
+    let acct = internal_derive_account_from_mnemonic(KNOWN_TEST_MNEMONICS[0], 0, "testnet")
+        .expect("derive testnet account");
+
+    // 1. Real testnet NU8 v7 tx near activation (height 4,727,361)
+    let v7_near = include_bytes!("fixtures/testnet_nu8_v7_4727361.bin");
+    assert_eq!(u32::from_le_bytes(v7_near[4..8].try_into().unwrap()), 0x8787_a320);
+    let dec1 = internal_decode_transaction(v7_near, Some("testnet"), Some(4_727_361))
+        .expect("decode v7 4727361");
+    assert_eq!(dec1.version, 7);
+    assert_eq!(dec1.consensus_branch_id, "42e13092");
+    assert_eq!(dec1.fee, Some(15_000));
+    let dec1_auto = internal_decode_transaction(v7_near, Some("testnet"), None)
+        .expect("auto-decode v7 4727361");
+    assert_eq!(dec1_auto.consensus_branch_id, "42e13092");
+    let decr1 = internal_decrypt_transaction(&acct.ufvk, "testnet", v7_near, 4_727_361)
+        .expect("decrypt v7 4727361");
+    assert_eq!(decr1.consensus_branch_id, "42e13092");
+
+    // 2. Real testnet NU8 v7 coinbase at later height (height 4,751,000)
+    let v7_later = include_bytes!("fixtures/testnet_nu8_v7_4751000.bin");
+    assert_eq!(u32::from_le_bytes(v7_later[4..8].try_into().unwrap()), 0x8787_a320);
+    let dec2 = internal_decode_transaction(v7_later, Some("testnet"), Some(4_751_000))
+        .expect("decode v7 4751000");
+    assert_eq!(dec2.version, 7);
+    assert_eq!(dec2.consensus_branch_id, "42e13092");
+    let decr2 = internal_decrypt_transaction(&acct.ufvk, "testnet", v7_later, 4_751_000)
+        .expect("decrypt v7 4751000");
+    assert_eq!(decr2.consensus_branch_id, "42e13092");
+
+    // 3. Real pre-NU8 v6 tx (height 4,542,240)
+    let v6_pre = include_bytes!("fixtures/testnet_pre_nu8_v6_4542240.bin");
+    let dec3 = internal_decode_transaction(v6_pre, Some("testnet"), Some(4_542_240))
+        .expect("decode v6 4542240");
+    assert_eq!(dec3.version, 6);
+    assert_eq!(dec3.consensus_branch_id, "77190ad9");
+    assert_eq!(dec3.fee, Some(10_000));
+    let decr3 = internal_decrypt_transaction(&acct.ufvk, "testnet", v6_pre, 4_542_240)
+        .expect("decrypt v6 4542240");
+    assert_eq!(decr3.consensus_branch_id, "77190ad9");
 }

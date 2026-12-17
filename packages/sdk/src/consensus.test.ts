@@ -8,6 +8,12 @@ import {
 
 describe('Consensus Upgrade Name Helper', () => {
   it('maps known branch IDs correctly regardless of case, 0x prefix, or numeric form', () => {
+    // NU8 (0x42e13092)
+    expect(getUpgradeName('42e13092')).toBe('NU8');
+    expect(getUpgradeName('0x42e13092')).toBe('NU8');
+    expect(getUpgradeName('0X42E13092')).toBe('NU8');
+    expect(getUpgradeName(0x42e13092)).toBe('NU8');
+
     // NU7 (0x77190ad9)
     expect(getUpgradeName('77190ad9')).toBe('NU7');
     expect(getUpgradeName('0x77190ad9')).toBe('NU7');
@@ -57,9 +63,14 @@ describe('Consensus Upgrade Name Helper', () => {
   });
 
   it('retrieves expected branch id for known testnet and regtest heights', () => {
-    // Testnet NU7 activation is at 4465026, tip is 4548000+
-    const testnetNu7 = getExpectedBranchId('testnet', 4548000);
-    expect(testnetNu7).toBe('77190ad9');
+    // Testnet NU7 activation is at 4465026, NU8 at 4726000
+    expect(getExpectedBranchId('testnet', 4548000)).toBe('77190ad9');
+    expect(getExpectedBranchId('testnet', 4725999)).toBe('77190ad9');
+    expect(getExpectedBranchId('testnet', 4726000)).toBe('42e13092');
+
+    // Mainnet NU8 activation is at 3685000
+    expect(getExpectedBranchId('mainnet', 3684999)).toBe('77190ad9');
+    expect(getExpectedBranchId('mainnet', 3685000)).toBe('42e13092');
 
     // Regtest default is NU7 (0x77190ad9) at height >= 2
     const regtestNu7 = getExpectedBranchId('regtest', 10);

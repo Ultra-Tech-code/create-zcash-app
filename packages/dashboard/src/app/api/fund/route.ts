@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { quoteFee } from '@zcash-app/sdk';
 import { verifySameOrigin } from '../../security';
 import { fundOnStack } from './funding';
 
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       success: true,
       txid: result.txid,
-      fee: result.fee !== null ? result.fee.toString() : '10000',
+      fee: result.fee !== null ? result.fee.toString() : quoteFee(2, 'regtest').toString(),
       amount,
       stack: result.stack,
       via: result.via,

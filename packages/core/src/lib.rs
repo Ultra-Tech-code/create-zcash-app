@@ -45,7 +45,12 @@ pub fn regtest_params_with_nu7(nu7_activation: Option<u32>) -> LocalNetwork {
     consensus::regtest_consensus_params_with_nu7(nu7_activation)
 }
 
-#[derive(Clone)]
+/// Returns a LocalNetwork configured for regtest with explicit NU7 and optional NU8 activation heights.
+pub fn regtest_params_with_upgrades(nu7_activation: Option<u32>, nu8_activation: Option<u32>) -> LocalNetwork {
+    consensus::regtest_consensus_params_with_upgrades(nu7_activation, nu8_activation)
+}
+
+#[derive(Debug, Clone)]
 pub enum DynamicNetwork {
     Regtest(LocalNetwork),
     Test(Network),
@@ -621,7 +626,7 @@ mod tests {
         let usk = UnifiedSpendingKey::from_seed(&testnet_params, &seed, 0.try_into().unwrap()).unwrap();
         let ufvk = usk.to_unified_full_viewing_key();
         use zcash_keys::address::Address;
-        use zcash_transparent::keys::{IncomingViewingKey, NonHardenedChildIndex};
+        use zcash_keys::keys::transparent::{IncomingViewingKey, NonHardenedChildIndex};
 
         let t_fvk = ufvk.p2pkh().unwrap();
         let ivk = t_fvk.derive_external_ivk().unwrap();
@@ -763,8 +768,8 @@ pub use decrypted_tx::{
 };
 pub use transaction::{
     build_and_prove_v6_ironwood_tx, choose_recommended_anchor_height, compute_zip317_fee,
-    parse_recipient_address, BuiltTransaction, OutputSpec, OvkPolicy, SpendInput,
-    TransactionBuildError, TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
+    compute_zip317_fee_for_height, parse_recipient_address, BuiltTransaction, OutputSpec, OvkPolicy,
+    SpendInput, TransactionBuildError, TransactionBuilder, TransactionConfig, ZIP302_NO_MEMO,
 };
 pub use wallet_handle::{
     decode_ironwood_frontier_root, ironwood_empty_tree_root, JsBuildTransactionRequest,
