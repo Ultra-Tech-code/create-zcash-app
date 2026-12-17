@@ -3,7 +3,7 @@
 In this quickstart, you will scaffold a new shielded Zcash application, initialize an isolated local NU7 regtest devnet, fund an account, run the application, and simulate your first shielded payment.
 
 > [!NOTE]
-> The commands below need create-zcash-app / zcash-dev 0.1.0-alpha.9 or later (alpha.9 is the current release, featuring the `zcash_client_sqlite 0.23.0` wallet database, full NU7 stack support, `address`, `balance`, and `send` commands).
+> The commands below need create-zcash-app / zcash-dev 0.1.0-alpha.10 or later (alpha.10 is the current release, featuring NU8 support, the `zcash_client_sqlite 0.24.0` wallet database, opt-in `--nu8` regtest, `address`, `balance`, and `send` commands).
 
 ## Prerequisites
 
