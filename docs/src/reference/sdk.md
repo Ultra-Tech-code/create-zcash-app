@@ -32,6 +32,16 @@ The `@zcash-app/sdk` package provides client connections, wallet synchronization
 | :--- | :--- |
 | `prototype` | `ZcashClient`  |
 
+### `class InvalidAmountError`
+
+Thrown when `send()` receives an invalid, non-positive, non-integer, unsafe-integer, or out-of-range zatoshi amount.
+
+**Members & Methods**:
+
+| Member | Type / Description |
+| :--- | :--- |
+| `prototype` | `InvalidAmountError`  |
+
 ### `class WatchOnlySpendError`
 
 Thrown when transaction sending is attempted from a watch-only account lacking spending authority.
@@ -217,13 +227,18 @@ function warmupProver(): void;
 ### `send()`
 
 High-level atomic transaction send pipeline:
-1. Checks tip & syncs wallet if needed.
-2. Selects an anchor height (tip - 5, min 2) and verifies tree root against getTreeState.
-3. Queries spendable notes and calculates ZIP-317 fee.
-4. Places an in-flight reservation on selected notes.
-5. Builds and Halo2-proves the V6 Ironwood transaction asynchronously.
-6. Broadcasts raw transaction to network via lightd client.
-7. Marks reservation as broadcast.
+
+`opts.amount` is in **zatoshis** (`1 ZEC = 100_000_000` zatoshis; `bigint` preferred, safe-integer `number` accepted;
+use `zecToZatoshis("1.5")` to convert from ZEC). Always pass `from: account` so spending keys remain inside the core.
+
+1. Validates `amount` (fails closed with `InvalidAmountError` before any network or watch-only check).
+2. Checks tip & syncs wallet if needed.
+3. Selects an anchor height (tip - 5, min 2) and verifies tree root against getTreeState.
+4. Queries spendable notes and calculates ZIP-317 fee.
+5. Places an in-flight reservation on selected notes.
+6. Builds and Halo2-proves the V6 Ironwood transaction asynchronously.
+7. Broadcasts raw transaction to network via lightd client.
+8. Marks reservation as broadcast.
 If building, proving, or broadcast fails, the reservation is canceled immediately.
 
 Returns a `Promise<SendResult>`. `SendResult.txid` contains the transaction identifier
@@ -238,6 +253,29 @@ internal Zcash wire format), matching Zebra JSON-RPC (`getrawmempool`, `getblock
 
 ```typescript
 function send(opts: SendOptions): Promise<SendResult>;
+```
+
+### `zecToZatoshis()`
+
+Converts an exact decimal ZEC string into zatoshis (`bigint`) without floating-point arithmetic.
+
+Accepts unsigned decimal strings with optional 1 to 8 fractional digits (e.g. `"1"`, `"1.5"`, `"0.00000001"`).
+Leading/trailing whitespace is trimmed. Signs (`+`/`-`), exponents (`1e3`), leading/trailing dots (`".5"`, `"1."`),
+non-string inputs, more than 8 fractional digits, and values above `MAX_MONEY_ZATOSHIS` (`21,000,000` ZEC) are rejected.
+
+Note: `"0"` (or `"0.0"`) returns `0n`; callers such as `send()` and CLI commands enforce `> 0n` separately.
+
+```typescript
+function zecToZatoshis(zec: string): bigint;
+```
+
+### `zatoshisToZec()`
+
+Formats an exact zatoshi `bigint` into a human-readable ZEC decimal string without floating-point arithmetic,
+trimming trailing fractional zeros (e.g. `100_000_000n` -> `"1"`, `150_000_000n` -> `"1.5"`, `1n` -> `"0.00000001"`).
+
+```typescript
+function zatoshisToZec(zatoshis: bigint): string;
 ```
 
 ### `normalizeBranchId()`
@@ -504,6 +542,18 @@ Strictly prohibited on mainnet.
 Type: `readonly string[]`
 
 ### `decodeIronwoodFrontierRoot`
+
+### `ZATOSHIS_PER_ZEC`
+
+Number of zatoshis in 1 ZEC (`10^8`).
+
+Type: `100000000n`
+
+### `MAX_MONEY_ZATOSHIS`
+
+Maximum Zcash supply in zatoshis (21,000,000 ZEC).
+
+Type: `bigint`
 
 ### `CONSENSUS_BRANCH_UPGRADES`
 

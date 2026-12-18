@@ -4,11 +4,18 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+### Added
+- **SDK unit helpers and `InvalidAmountError`.** Exported `zecToZatoshis`, `zatoshisToZec`, `ZATOSHIS_PER_ZEC`, `MAX_MONEY_ZATOSHIS`, and `InvalidAmountError` from `@zcash-app/sdk`.
+
 ### Changed
+- **Hardened `send()` amount validation (breaking for invalid inputs).** `send()` now validates `amount` up front (before network or watch-only checks) and rejects non-positive (`<= 0`), non-integer, `NaN`/`Infinity`, unsafe-integer, non-bigint/number, and `> MAX_MONEY_ZATOSHIS` values with `InvalidAmountError`. Rust `BuildTransactionTask` also rejects `amount_zatoshis <= 0` or `> 2_100_000_000_000_000`.
 - **NU8 (`0x42e13092`) is now the regtest default on `lightwalletd` and `full` stacks.** `DEFAULT_REGTEST_PARAMS` in `@zcash-app/core` activates NU8 at height `5` by default (`--nu7` / `ZCASH_REGTEST_NU7_ONLY=1` opt-out restores NU7-only). While `zcash-dev regtest up` resets volumes via `regtest-init.sh` (`docker compose down -v`), `verifyZebraConsensusOrFail` fails loudly with a `zcash-dev regtest wipe --yes` prompt if a stale volume is reused directly via `docker compose up -d` without `-v`.
 - **Full stack upgraded to `zfnd/zebra:8.0.0` + `zodlinc/zallet:v0.1.0-beta.5` (`sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f`).** `zallet` `v0.1.0-beta.5` supports `zebra-state` v30 and NU8 (`42e13092`), unifying all three regtest stacks on `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`).
 - **`zaino` stack remains NU7-only by default (auto-configured).** `zingolabs/zaino` (`feat/nu7` @ `aaf8122a`) fails to advance past NU8 blocks (`ChainHead failed to advance; retrying, error: validator unavailable: deserialize: io error: Unknown transaction format`), and no NU8 branch or release exists upstream. `create-zcash-app --regtest-stack zaino`, `zcash-dev switch`, and `zcash-dev regtest up --stack zaino` automatically persist `ZCASH_REGTEST_NU7_ONLY=1` so wallet/SDK/CLI params match without manual env vars.
 - **CI and upstream upgrade automation.** Extended `.github/workflows/ci.yml` with `regtest-e2e` covering both NU8 default and `--nu7` opt-out, and added `.github/renovate.json` and `docs/dev/upgrade-checklist.md`.
+
+### Fixed
+- **Scoped regtest NU7-only detection.** `zcash-dev` no longer reads or writes a global `~/.zcash-dev/regtest-nu7-only` home-directory marker; NU7-only is derived from explicit env vars, the project's `.env.local`, or `--stack zaino`/`--nu7` flags. Existing `~/.zcash-dev/regtest-nu7-only` files are ignored and left untouched.
 
 ## [0.1.0-alpha.10] - 2026-12-17
 
