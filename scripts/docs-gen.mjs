@@ -140,7 +140,7 @@ export async function generateScaffolderRef() {
   let md = `<!-- Generated automatically by pnpm docs:gen. Do not edit directly. -->\n\n`;
   md += `# Scaffolder CLI Reference (\`create-zcash-app\`)\n\n`;
   md += `The \`create-zcash-app\` CLI bootstraps new production-ready shielded Zcash applications with Next.js App Router, Tailwind CSS, TypeScript, and the \`@zcash-app/sdk\`.\n\n`;
-  md += `**CLI Version**: \`${version}\` (as of November 2026)\n\n`;
+  md += `**CLI Version**: \`${version}\` (as of December 2026)\n\n`;
 
   md += `## Synopsis\n\n`;
   md += `\`\`\`bash\n`;
@@ -196,7 +196,7 @@ export async function generateZcashDevRef() {
   let md = `<!-- Generated automatically by pnpm docs:gen. Do not edit directly. -->\n\n`;
   md += `# zcash-dev CLI Reference\n\n`;
   md += `\`zcash-dev\` is the developer harness, regtest orchestrator, and operational CLI for shielded Zcash applications.\n\n`;
-  md += `**CLI Version**: \`${version}\` (as of November 2026)\n\n`;
+  md += `**CLI Version**: \`${version}\` (as of December 2026)\n\n`;
 
   md += `## Overview of Commands\n\n`;
   md += `| Command | Description |\n`;
@@ -305,7 +305,7 @@ export async function generateSdkRef() {
   let md = `<!-- Generated automatically by pnpm docs:gen. Do not edit directly. -->\n\n`;
   md += `# TypeScript SDK Reference (\`@zcash-app/sdk\`)\n\n`;
   md += `The \`@zcash-app/sdk\` package provides client connections, wallet synchronization, balance calculation, note decryption, and transaction construction for shielded Zcash applications.\n\n`;
-  md += `**Package Version**: \`0.1.0\` (as of November 2026)\n\n`;
+  md += `**Package Version**: \`0.1.0\` (as of December 2026)\n\n`;
 
   const classes = [];
   const functions = [];

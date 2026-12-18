@@ -4,7 +4,7 @@
 
 The `@zcash-app/sdk` package provides client connections, wallet synchronization, balance calculation, note decryption, and transaction construction for shielded Zcash applications.
 
-**Package Version**: `0.1.0` (as of November 2026)
+**Package Version**: `0.1.0` (as of December 2026)
 
 ## Table of Contents
 
