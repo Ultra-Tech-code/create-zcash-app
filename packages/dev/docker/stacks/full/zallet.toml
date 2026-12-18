@@ -1,4 +1,4 @@
-# Zallet v0.1.0-beta.4 configuration for Tier 3 (Full) stack on NU7 regtest.
+# Zallet v0.1.0-beta.5 configuration for Tier 3 (Full) stack on NU8 regtest.
 
 backend = "zebra"
 
@@ -19,6 +19,7 @@ regtest_nuparams = [
     "5437f330:2",      # NU6.2
     "37a5165b:2",      # NU6.3 (Ironwood)
     "77190ad9:2",      # NU7
+    "42e13092:5",      # NU8
 ]
 
 [database]
@@ -26,7 +27,7 @@ regtest_nuparams = [
 [external]
 
 [features]
-as_of_version = "0.1.0-beta.4"
+as_of_version = "0.1.0-beta.5"
 
 [features.deprecated]
 

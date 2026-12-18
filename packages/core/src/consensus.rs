@@ -16,24 +16,35 @@ pub enum ConsensusError {
     Nu7NotActivated(String),
 }
 
-/// Default regtest consensus parameters: activates through NU7 at height 2,
-/// leaving `Nu8` unactivated (`None`) so Zebra 7.3.0 regtest stacks continue to report `0x77190ad9`.
+/// Default regtest consensus parameters: activates NU7 at height 2 and NU8 at height 5.
+/// Can be overridden via `ZCASH_REGTEST_NU7_ONLY=1` or `ZCASH_REGTEST_NU8_HEIGHT`.
 const DEFAULT_REGTEST_PARAMS: LocalNetwork = match LocalNetwork::new(&[
     (NetworkUpgrade::Canopy, BlockHeight::from_u32(1)),
     (NetworkUpgrade::Nu7, BlockHeight::from_u32(2)),
+    (NetworkUpgrade::Nu8, BlockHeight::from_u32(5)),
 ]) {
     Ok(p) => p,
     Err(_) => panic!("invalid default regtest parameters"),
 };
 
 /// Sourced consensus parameters for Regtest, matching Zebra's regtest configuration
-/// (`[network.testnet_parameters.activation_heights]` where NU7 = 2).
-/// When `ZCASH_REGTEST_NU8_HEIGHT` is set to a positive integer, activates NU8 at that height
-/// (clamped to at least 2) for opt-in NU8 regtest testing.
+/// (`[network.testnet_parameters.activation_heights]` where NU7 = 2, NU8 = 5).
+/// When `ZCASH_REGTEST_NU7_ONLY=1` (or `ZCASH_REGTEST_NU8_HEIGHT=none|off|0`),
+/// leaves `Nu8` unactivated (`None`) for NU7-only opt-out (`zaino` / `--nu7`).
+/// When `ZCASH_REGTEST_NU8_HEIGHT` is set to a positive integer `>= 2`, activates NU8 at that height.
 pub fn regtest_consensus_params() -> LocalNetwork {
+    if let Ok(nu7_only) = std::env::var("ZCASH_REGTEST_NU7_ONLY") {
+        let v = nu7_only.trim().to_ascii_lowercase();
+        if v == "1" || v == "true" || v == "yes" {
+            return regtest_consensus_params_with_upgrades(Some(2), None);
+        }
+    }
     if let Ok(raw) = std::env::var("ZCASH_REGTEST_NU8_HEIGHT") {
-        let trimmed = raw.trim();
+        let trimmed = raw.trim().to_ascii_lowercase();
         if !trimmed.is_empty() {
+            if trimmed == "none" || trimmed == "off" || trimmed == "0" {
+                return regtest_consensus_params_with_upgrades(Some(2), None);
+            }
             if let Ok(nu8) = trimmed.parse::<u32>() {
                 return regtest_consensus_params_with_upgrades(Some(2), Some(nu8.max(2)));
             }

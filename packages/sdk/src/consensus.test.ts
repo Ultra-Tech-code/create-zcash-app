@@ -72,8 +72,9 @@ describe('Consensus Upgrade Name Helper', () => {
     expect(getExpectedBranchId('mainnet', 3684999)).toBe('77190ad9');
     expect(getExpectedBranchId('mainnet', 3685000)).toBe('42e13092');
 
-    // Regtest default is NU7 (0x77190ad9) at height >= 2
-    const regtestNu7 = getExpectedBranchId('regtest', 10);
-    expect(regtestNu7).toBe('77190ad9');
+    // Regtest default is NU7 (0x77190ad9) at height 2..4 and NU8 (0x42e13092) at height >= 5
+    expect(getExpectedBranchId('regtest', 4)).toBe('77190ad9');
+    expect(getExpectedBranchId('regtest', 5)).toBe('42e13092');
+    expect(getExpectedBranchId('regtest', 10)).toBe('42e13092');
   });
 });

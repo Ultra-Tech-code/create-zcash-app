@@ -1457,15 +1457,19 @@ const regtestCmd = program
   .command('regtest')
   .description('Regtest environment management commands');
 
-function resolveRegtestNu8Height(options: { nu8?: boolean; nu8Height?: string }, stack: string): number | null {
+function resolveRegtestNu8Height(options: { nu7?: boolean; nu8?: boolean; nu8Height?: string }, stack: string): number | null {
   const rawOpt = (options.nu8Height || '').trim();
   const rawEnv = (process.env.ZCASH_REGTEST_NU8_HEIGHT || '').trim();
-  const enabled = !!options.nu8 || rawOpt.length > 0 || rawEnv.length > 0;
-  if (!enabled) return null;
-  if (stack === 'full') {
-    console.error('❌ --nu8 / ZCASH_REGTEST_NU8_HEIGHT is not supported on the full stack (Zebra 7.3.0). Use --stack lightwalletd or --stack zaino.');
-    process.exit(1);
+  const nu7OnlyEnv = process.env.ZCASH_REGTEST_NU7_ONLY === '1';
+  const optOut = !!options.nu7 || nu7OnlyEnv || /^(none|off|0)$/i.test(rawOpt) || /^(none|off|0)$/i.test(rawEnv);
+  if (optOut) return null;
+
+  // Zaino (feat/nu7 @ aaf8122a) fails to index past height 4 when NU8 is active, so it defaults to NU7-only.
+  if (stack === 'zaino') {
+    const explicitZaino = !!options.nu8 || rawOpt.length > 0 || rawEnv.length > 0;
+    if (!explicitZaino) return null;
   }
+
   const rawVal = rawOpt || rawEnv || '5';
   const parsed = Number.parseInt(rawVal, 10);
   if (!Number.isInteger(parsed) || parsed < 2) {
@@ -1476,7 +1480,7 @@ function resolveRegtestNu8Height(options: { nu8?: boolean; nu8Height?: string },
 }
 
 function updateZebraTomlActivation(zebraConfig: string, nu8Height: number | null): string {
-  // Remove any existing NU8 line so switching back to default NU7-only is clean
+  // Remove any existing NU8 line so switching back to NU7-only is clean
   let updated = zebraConfig.replace(/^\s*NU8\s*=.*\r?\n?/gm, '');
   if (nu8Height !== null) {
     if (/^\s*NU7\s*=\s*\d+/m.test(updated)) {
@@ -1491,14 +1495,81 @@ function updateZebraTomlActivation(zebraConfig: string, nu8Height: number | null
   return updated;
 }
 
+function updateZalletTomlActivation(zalletConfig: string, nu8Height: number | null): string {
+  let updated = zalletConfig.replace(/^\s*"42e13092:[^"]*",?.*\r?\n?/gm, '');
+  if (nu8Height !== null) {
+    updated = updated.replace(
+      /^(\s*"77190ad9:[^"]*",?.*)$/m,
+      `$1\n  "42e13092:${nu8Height}", # NU8`
+    );
+  }
+  return updated;
+}
+
+async function verifyZebraConsensusOrFail(zebraRpcPort: string, nu8Height: number | null, stack: string): Promise<void> {
+  const res = await fetch(`http://127.0.0.1:${zebraRpcPort}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getblockchaininfo', params: [] }),
+  });
+  if (!res.ok) {
+    console.error('❌ Failed to query getblockchaininfo for consensus verification.');
+    process.exit(1);
+  }
+  const bci = await res.json();
+  const blocks = Number(bci?.result?.blocks ?? 0);
+  const chaintip = String(bci?.result?.consensus?.chaintip || '').toLowerCase();
+
+  if (nu8Height !== null && blocks >= nu8Height && chaintip !== '42e13092') {
+    const stackFlag = stack === 'lightwalletd' ? '' : ` --stack ${stack}`;
+    console.error(
+      `❌ Existing regtest volume consensus mismatch: expected NU8 (42e13092) at height ${blocks} (activation ${nu8Height}), ` +
+      `but Zebra reported consensus.chaintip=${chaintip || 'unknown'}.\n` +
+      `   This usually means the Docker volume was initialized under an older NU7-only config.\n` +
+      `   Run: zcash-dev regtest wipe --yes${stackFlag}`
+    );
+    process.exit(1);
+  }
+  if (nu8Height === null && blocks >= 5 && chaintip === '42e13092') {
+    const stackFlag = stack === 'lightwalletd' ? '' : ` --stack ${stack}`;
+    console.error(
+      `❌ Existing regtest volume consensus mismatch: requested NU7-only (77190ad9), ` +
+      `but Zebra reported consensus.chaintip=${chaintip} at height ${blocks}.\n` +
+      `   Run: zcash-dev regtest wipe --yes --nu7${stackFlag}`
+    );
+    process.exit(1);
+  }
+}
+
+function verifyFullStackZalletHealthy(regtestDir: string): void {
+  try {
+    const out = execSync(
+      'docker inspect -f "{{.State.Running}} {{.State.Restarting}} {{.RestartCount}}" zcash-regtest-full-zallet-1',
+      { encoding: 'utf8' }
+    ).trim();
+    const [running, restarting, restartCount] = out.split(/\s+/);
+    if (running !== 'true' || restarting === 'true' || Number(restartCount) > 0) {
+      console.error(`❌ Zallet container is unhealthy (running=${running}, restarting=${restarting}, restarts=${restartCount}).`);
+      try {
+        execSync(`cd "${regtestDir}" && docker compose logs --no-color --tail 40 zallet`, { stdio: 'inherit' });
+      } catch {}
+      process.exit(1);
+    }
+  } catch (err: any) {
+    console.error(`❌ Could not inspect zcash-regtest-full-zallet-1: ${err.message}`);
+    process.exit(1);
+  }
+}
+
 regtestCmd
   .command('up')
   .alias('setup')
   .description('Configure and initialize regtest stack tier (default: lightwalletd, or --stack zaino | full)')
   .option('--stack <stack>', 'Regtest stack tier to run (lightwalletd | zaino | full)', 'lightwalletd')
   .option('--regtest-path <path>', 'Path to regtest docker directory', '')
-  .option('--nu8', 'Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks)')
-  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest (implies --nu8)', '')
+  .option('--nu7', 'Opt out of NU8 and run NU7-only regtest (branch 77190ad9)')
+  .option('--nu8', 'Activate NU8 on regtest at height 5 (default on lightwalletd and full)')
+  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest', '')
   .action(async (options) => {
     let stack = (options.stack || 'lightwalletd').toLowerCase();
     if (stack === 'nu7') stack = 'lightwalletd';
@@ -1575,8 +1646,16 @@ regtestCmd
       fs.writeFileSync(zebraTomlPath, zebraConfig);
       console.log(`✅ Updated ${path.basename(zebraTomlPath)} with Account 0 miner address.`);
       if (nu8Height !== null) {
-        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (set ZCASH_REGTEST_NU8_HEIGHT=${nu8Height} for SDK/core).`);
+        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (default).`);
+      } else {
+        console.log('✅ Configured Zebra regtest for NU7-only (set ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
       }
+    }
+
+    const zalletTomlPath = path.join(regtestDir, 'zallet.toml');
+    if (fs.existsSync(zalletTomlPath)) {
+      const updatedZallet = updateZalletTomlActivation(fs.readFileSync(zalletTomlPath, 'utf8'), nu8Height);
+      fs.writeFileSync(zalletTomlPath, updatedZallet);
     }
 
     console.log(`\n🐳 Starting ${stack.toUpperCase()} Regtest containers...`);
@@ -1632,6 +1711,11 @@ regtestCmd
       console.log('✅ Mined maturity blocks.');
     }
 
+    await verifyZebraConsensusOrFail(zebraRpcPort, nu8Height, stack);
+    if (stack === 'full') {
+      verifyFullStackZalletHealthy(regtestDir);
+    }
+
     console.log(`\n🎉 ${stack.toUpperCase()} Regtest setup completed successfully! Stack is ready for SDK testing.\n`);
   });
 
@@ -1657,8 +1741,9 @@ regtestCmd
   .option('--regtest-path <path>', 'Path to regtest docker directory', '')
   .option('-y, --yes', 'Confirm wiping regtest blockchain without interactive prompt')
   .option('--dry-run', 'Derive and print exact volumes/containers to be wiped without executing')
-  .option('--nu8', 'Activate NU8 on regtest at height 5 (lightwalletd and zaino stacks)')
-  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest (implies --nu8)', '')
+  .option('--nu7', 'Opt out of NU8 and run NU7-only regtest (branch 77190ad9)')
+  .option('--nu8', 'Activate NU8 on regtest at height 5 (default on lightwalletd and full)')
+  .option('--nu8-height <height>', 'Custom NU8 activation height on regtest', '')
   .action(async (options) => {
     let stack = (options.stack || 'lightwalletd').toLowerCase();
     if (stack === 'nu7') stack = 'lightwalletd';
@@ -1754,8 +1839,16 @@ regtestCmd
       const updatedToml = updateZebraTomlActivation(fs.readFileSync(zebraTomlPath, 'utf8'), nu8Height);
       fs.writeFileSync(zebraTomlPath, updatedToml);
       if (nu8Height !== null) {
-        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (set ZCASH_REGTEST_NU8_HEIGHT=${nu8Height} for SDK/core).`);
+        console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (default).`);
+      } else {
+        console.log('✅ Configured Zebra regtest for NU7-only (set ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
       }
+    }
+
+    const zalletTomlPath = path.join(regtestDir, 'zallet.toml');
+    if (fs.existsSync(zalletTomlPath)) {
+      const updatedZallet = updateZalletTomlActivation(fs.readFileSync(zalletTomlPath, 'utf8'), nu8Height);
+      fs.writeFileSync(zalletTomlPath, updatedZallet);
     }
 
     console.log(`\n=== 🛠️  Reinitializing fresh ${stack.toUpperCase()} chain via regtest-init.sh ===\n`);

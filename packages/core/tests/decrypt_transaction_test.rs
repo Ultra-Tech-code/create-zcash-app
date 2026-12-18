@@ -185,7 +185,7 @@ fn test_sender_ovk_recovers_outgoing_and_internal_change() {
     assert_eq!(dec.txid, f.tx1_sender_fvk.txid.to_string());
     assert_eq!(dec.fee, Some(10_000));
     assert_eq!(dec.expiry_height, 221);
-    assert_eq!(dec.consensus_branch_id, "77190ad9");
+    assert_eq!(dec.consensus_branch_id, "42e13092");
 
     // Recover outgoing payment to recipient
     assert_eq!(dec.outgoing.len(), 1, "Sender must recover exactly 1 outgoing output");
