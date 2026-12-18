@@ -50,6 +50,22 @@ Different Zcash environments (local devnets, public testnet, and mainnet) suppor
 - **Broadcast Mode**: When `--yes` is supplied, the SDK builds the transaction, generates zero-knowledge proofs via native `@zcash-app/core` Halo 2 provers, and submits the serialized transaction to the mempool via `SendTransaction` (gRPC).
 - **Mainnet Safeguard**: Broadcasting on mainnet strictly requires passing `--mainnet` in addition to `--yes`.
 
+#### Sending from the SDK: units and keys
+- **Units**: `SendOptions.amount` is always in **zatoshis** (`1 ZEC = 100_000_000` zatoshis). Pass a `bigint` whenever possible (`number` is accepted only for safe integers). Invalid, non-positive (`<= 0`), non-integer, unsafe-integer, or out-of-range (`> 2_100_000_000_000_000`) values fail closed with `InvalidAmountError` before any network call. Use `zecToZatoshis("1.5")` to convert human-readable ZEC decimal strings safely without floating-point arithmetic, and `zatoshisToZec(amount)` to format back.
+- **Keys**: Always pass `from: account` (an `Account` from `accountFromMnemonic(...)`) so spending keys remain inside the native core behind a spend handle. `SendFromOptions.spendingKeyBytes` is an advanced low-level option for callers supplying raw 32-byte key material directly.
+
+```typescript
+import { send, zecToZatoshis } from '@zcash-app/sdk';
+
+const result = await send({
+  client,
+  wallet,
+  from: account,
+  to: recipientAddress,
+  amount: zecToZatoshis('0.25'), // 25_000_000n zatoshis
+});
+```
+
 ### 6. Decrypted Transaction Inspection (`view tx`)
 - Implemented in `packages/sdk/src/decrypted-tx.ts` via `decryptTransaction(rawTx, ufvk, network)` and `decodeTransaction(rawTx)`.
 - Recovers note values, recipient diversification indices, nullifiers, and UTF-8 payment memos using the account's viewing key.

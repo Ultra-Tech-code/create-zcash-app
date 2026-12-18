@@ -14,7 +14,7 @@ This recipe covers automated disbursement and employee payroll processing using 
 >   wallet: WalletHandle;
 >   from?: SendFromOptions | Account | number;
 >   to: string; // Exactly one recipient address
->   amount: bigint | number;
+>   amount: bigint | number; // In zatoshis (1 ZEC = 100_000_000; bigint preferred, use zecToZatoshis("1.5") for ZEC)
 >   memo?: string;
 >   minConfs?: number;
 >   anchorHeight?: number;
