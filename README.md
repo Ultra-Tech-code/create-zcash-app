@@ -135,7 +135,7 @@ npx zcash-dev regtest up --nu7
 | Preset | Network | Consensus / Upgrade | Status | Endpoint | Mining / RPC |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `regtest-lightwalletd` | `regtest` | **NU8** default (`0x42e13092` @ `5`, `--nu7` opt-out) | Active (Default) | `127.0.0.1:39067` | `http://127.0.0.1:39232` |
-| `regtest-zaino` | `regtest` | **NU7** default (`77190ad9`; stops at height 4 on NU8) | Experimental | `127.0.0.1:38137` | `http://127.0.0.1:39232` |
+| `regtest-zaino` | `regtest` | **NU7** default (`77190ad9`, auto-configured; `Unknown transaction format` on NU8) | Experimental | `127.0.0.1:38137` | `http://127.0.0.1:39232` |
 | `regtest-full` | `regtest` | **NU8** default (`0x42e13092` @ `5`, `--nu7` opt-out) | Active (Zallet beta.5 + lwd) | `127.0.0.1:39067` | `http://127.0.0.1:39232` / `:8182` |
 | `testnet` | `testnet` | **NU8** (`0x42e13092` @ `4,726,000`) | Active (live broadcast untested) | `testnet.zec.rocks:443` | QuickNode / Secondary |
 | `testnet-local` | `testnet` | **NU8** (`0x42e13092` @ `4,726,000`) | Active (Local) | `127.0.0.1:39167` | `http://127.0.0.1:18232` (cookie auth) |
@@ -213,7 +213,7 @@ Open [http://localhost:3050](http://localhost:3050) to view chain state, inspect
 
 ## Verified Ironwood & Regtest Facts
 
-- **NU8 default on `lightwalletd` and `full` regtest, NU7 on `zaino`**: Regtest `lightwalletd` and `full` stacks activate NU8 (`0x42e13092`) at height `5` by default (`--nu7` opt-out available); `zaino` remains NU7-only by default because `feat/nu7` (`aaf8122a`) stops indexing at height `4` on NU8. Testnet (`4,726,000`) and mainnet (`3,685,000`) follow NU8 (`0x42e13092`), supporting sync/scan, v6 send, and v7 decode/decrypt (live mainnet/testnet broadcast not yet verified; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
+- **NU8 default on `lightwalletd` and `full` regtest, NU7 on `zaino`**: Regtest `lightwalletd` and `full` stacks activate NU8 (`0x42e13092`) at height `5` by default (`--nu7` opt-out available); `zaino` remains NU7-only by default (auto-configured via `ZCASH_REGTEST_NU7_ONLY=1`) because `feat/nu7` (`aaf8122a`) fails to deserialize NU8 blocks (`Unknown transaction format`). Testnet (`4,726,000`) and mainnet (`3,685,000`) follow NU8 (`0x42e13092`), supporting sync/scan, v6 send, and v7 decode/decrypt (live mainnet/testnet broadcast not yet verified; see [KNOWN_ISSUES.md](KNOWN_ISSUES.md)).
 - **Unified Address receivers**: There is **no distinct Ironwood receiver type** in a Unified Address. An ordinary Orchard receiver routes outputs into the Ironwood pool automatically.
 - **Values**: All balance values in `@zcash-app/sdk` are represented as `bigint` zatoshis (`1 ZEC = 100,000,000 zatoshis`).
 - **Server-side Security**: Spending keys and native crypto addons remain strictly server-side. The dashboard and browser clients communicate only with backend API routes and only handle view keys or addresses.

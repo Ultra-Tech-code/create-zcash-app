@@ -292,7 +292,7 @@ jobs:
           pnpm --filter create-zcash-app build
           pnpm --filter zcash-dev build
 
-      - name: Regtest NU8 (default) end-to-end
+      - name: Regtest NU8 (default, no flags/env) end-to-end
         run: node scripts/trial_nu8_regtest.mjs
 
       - name: Regtest NU7 opt-out (--nu7 / ZCASH_REGTEST_NU7_ONLY=1)

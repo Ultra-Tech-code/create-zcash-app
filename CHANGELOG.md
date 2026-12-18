@@ -5,9 +5,9 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 ## [Unreleased]
 
 ### Changed
-- **NU8 (`0x42e13092`) is now the regtest default on `lightwalletd` and `full` stacks.** `DEFAULT_REGTEST_PARAMS` in `@zcash-app/core` activates NU8 at height `5` by default (`--nu7` / `ZCASH_REGTEST_NU7_ONLY=1` opt-out restores NU7-only). Existing regtest Docker volumes with a mismatched consensus branch fail loudly in `zcash-dev regtest up` with a `zcash-dev regtest wipe --yes` prompt.
+- **NU8 (`0x42e13092`) is now the regtest default on `lightwalletd` and `full` stacks.** `DEFAULT_REGTEST_PARAMS` in `@zcash-app/core` activates NU8 at height `5` by default (`--nu7` / `ZCASH_REGTEST_NU7_ONLY=1` opt-out restores NU7-only). While `zcash-dev regtest up` resets volumes via `regtest-init.sh` (`docker compose down -v`), `verifyZebraConsensusOrFail` fails loudly with a `zcash-dev regtest wipe --yes` prompt if a stale volume is reused directly via `docker compose up -d` without `-v`.
 - **Full stack upgraded to `zfnd/zebra:8.0.0` + `zodlinc/zallet:v0.1.0-beta.5` (`sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f`).** `zallet` `v0.1.0-beta.5` supports `zebra-state` v30 and NU8 (`42e13092`), unifying all three regtest stacks on `zfnd/zebra:8.0.0` (`sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571`).
-- **`zaino` stack remains NU7-only by default.** `zingolabs/zaino` (`feat/nu7` @ `aaf8122a`) stops indexing at height `4` when NU8 is active (`11 OUT_OF_RANGE` at height `110`).
+- **`zaino` stack remains NU7-only by default (auto-configured).** `zingolabs/zaino` (`feat/nu7` @ `aaf8122a`) fails to advance past NU8 blocks (`ChainHead failed to advance; retrying, error: validator unavailable: deserialize: io error: Unknown transaction format`), and no NU8 branch or release exists upstream. `create-zcash-app --regtest-stack zaino`, `zcash-dev switch`, and `zcash-dev regtest up --stack zaino` automatically persist `ZCASH_REGTEST_NU7_ONLY=1` so wallet/SDK/CLI params match without manual env vars.
 - **CI and upstream upgrade automation.** Extended `.github/workflows/ci.yml` with `regtest-e2e` covering both NU8 default and `--nu7` opt-out, and added `.github/renovate.json` and `docs/dev/upgrade-checklist.md`.
 
 ## [0.1.0-alpha.10] - 2026-12-17

@@ -20,6 +20,6 @@
 
 ## Remaining Limitations
 
-- **Zaino (`feat/nu7` @ `aaf8122a`) is NU7-only**: When NU8 is active at height 5 on regtest, `zaino` fails to index past height 4 (`11 OUT_OF_RANGE: Error: Height out of range [110]. Height requested is greater than the best chain tip [4]`). The `zaino` stack stays NU7-only by default until upstream Zaino adds NU8 support.
+- **Zaino (`feat/nu7` @ `aaf8122a`) is NU7-only**: When NU8 is active at height 5 on regtest, `zaino` fails to deserialize NU8 blocks (`ChainHead failed to advance; retrying, error: validator unavailable: deserialize: io error: Unknown transaction format`) and stops advancing (`11 OUT_OF_RANGE` at height `110`). No NU8 branch or release exists upstream in `zingolabs/zaino`, so `zcash-dev` and `create-zcash-app` automatically configure `ZCASH_REGTEST_NU7_ONLY=1` for `zaino`.
 - **Full stack on Zebra 8.0.0 + Zallet `v0.1.0-beta.5`**: Upgrading from `zallet:v0.1.0-beta.4` (which exited with `no zebra-state v29 database found under '/zebra-cache'` on Zebra 8.0.0 and rejected `42e13092:5` with `Invalid regtest_nuparam`) to `zodlinc/zallet:v0.1.0-beta.5` (`zebra-state` v30 + NU8 support) allows the `full` stack to run `zfnd/zebra:8.0.0` with NU8 active by default.
 - **Live NU8 broadcast**: Live testnet/mainnet transaction broadcast was not run in CI; `scripts/nu8_testnet_send.mjs` is provided for manual testing with a funded testnet wallet.

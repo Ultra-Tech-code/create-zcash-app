@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Live NU8 regtest end-to-end proof & regression script.
+ * Live NU8 regtest default end-to-end proof & regression script.
  *
- * Uses the opt-in --nu8 regtest profile (NU7=2, NU8=5) on the lightwalletd
- * stack (zfnd/zebra:8.0.0), verifies GetLightdInfo & getblockchaininfo report
+ * Uses the default regtest profile (NU7=2, NU8=5, NO --nu8 flags and NO
+ * ZCASH_REGTEST_NU8_HEIGHT env override) on the lightwalletd stack
+ * (zfnd/zebra:8.0.0), verifies GetLightdInfo & getblockchaininfo report
  * branch 42e13092, runs assertChainIdentity(), funds account 0, syncs,
  * sends 100,000 zatoshis to a second regtest account, mines 1 block,
  * and prints the mined txid, first 12 raw bytes (version, vgid, branchId),
@@ -15,8 +16,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const NU8_HEIGHT = 5;
-process.env.ZCASH_REGTEST_NU8_HEIGHT = String(NU8_HEIGHT);
+delete process.env.ZCASH_REGTEST_NU8_HEIGHT;
+delete process.env.ZCASH_REGTEST_NU7_ONLY;
 
 const {
   ZcashClient,
@@ -46,11 +47,11 @@ async function rpc(method, params = []) {
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nu8-regtest-proof-'));
 try {
-  console.log('=== 1. Starting lightwalletd stack with --nu8 (NU8 at height 5) ===');
-  execSync(`node packages/dev/dist/cli.js regtest wipe --yes --stack lightwalletd --nu8 --nu8-height ${NU8_HEIGHT}`, {
+  console.log('=== 1. Starting lightwalletd stack with default regtest profile (no --nu8 flags, no env vars) ===');
+  execSync('node packages/dev/dist/cli.js regtest wipe --yes --stack lightwalletd', {
     stdio: 'inherit',
   });
-  execSync(`node packages/dev/dist/cli.js regtest up --stack lightwalletd --nu8 --nu8-height ${NU8_HEIGHT}`, {
+  execSync('node packages/dev/dist/cli.js regtest up --stack lightwalletd', {
     stdio: 'inherit',
   });
 
@@ -86,7 +87,6 @@ try {
     console.log('\n=== 2. Funding sender via zcash-dev fund ===');
     execSync(`node packages/dev/dist/cli.js fund "${senderAddr}" 2.0`, {
       stdio: 'inherit',
-      env: { ...process.env, ZCASH_REGTEST_NU8_HEIGHT: String(NU8_HEIGHT) },
     });
     await rpc('generate', [1]);
 
