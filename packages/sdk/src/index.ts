@@ -7,6 +7,7 @@ export * from './dev.js';
 export * from './constants.js';
 export * from './sync.js';
 export * from './send.js';
+export * from './units.js';
 export * from './jsonrpc.js';
 export * from './consensus.js';
 export * from './decrypted-tx.js';

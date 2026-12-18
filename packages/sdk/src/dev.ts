@@ -8,6 +8,7 @@ import { accountFromMnemonic } from './keys.js';
 import { KNOWN_TEST_MNEMONICS } from './constants.js';
 import { quoteFee, send } from './send.js';
 import { syncWallet } from './sync.js';
+import { zatoshisToZec, zecToZatoshis } from './units.js';
 
 export namespace dev {
   export const fixtures = {
@@ -147,11 +148,7 @@ export namespace dev {
     }
 
     // 2. Call z_sendmany with exact decimal string (no float)
-    const isNegative = value < 0n;
-    const abs = isNegative ? -value : value;
-    const whole = abs / 100_000_000n;
-    const frac = abs % 100_000_000n;
-    const amountZec = `${isNegative ? '-' : ''}${whole}.${frac.toString().padStart(8, '0')}`;
+    const amountZec = zatoshisToZec(value);
 
     const sendRes = await fetch(zalletRpc, {
       method: 'POST',
@@ -227,10 +224,7 @@ export namespace dev {
       if (viewRes.ok) {
         const viewData: any = await viewRes.json();
         if (viewData?.result?.fee != null) {
-          const feeStr = String(viewData.result.fee);
-          const [w, f = ''] = feeStr.split('.');
-          const paddedFrac = f.padEnd(8, '0').slice(0, 8);
-          fee = BigInt(w) * 100_000_000n + BigInt(paddedFrac);
+          fee = zecToZatoshis(String(viewData.result.fee));
         }
       }
     } catch (e) {}

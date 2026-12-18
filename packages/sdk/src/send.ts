@@ -16,17 +16,32 @@ import { syncWallet } from './sync.js';
 import { Account, WatchOnlyAccount, VerificationEndpoint } from './types.js';
 import { isWatchOnly } from './keys.js';
 import { JsonRpcVerifier } from './jsonrpc.js';
+import { MAX_MONEY_ZATOSHIS, ZATOSHIS_PER_ZEC } from './units.js';
 
 export interface SendFromOptions {
+  /** Spend handle registered in the native core. */
   spendHandle?: number;
+  /**
+   * Advanced: raw 32-byte spending key material.
+   * Normal code should pass `from: account` instead so the key stays inside the core behind a spend handle.
+   */
   spendingKeyBytes?: Buffer;
 }
 
 export interface SendOptions {
   client: ZcashClient;
   wallet: WalletHandle;
+  /**
+   * Spending account or handle.
+   * Always pass `from: account` in application code; if omitted, `send()` falls back to `spendHandle = 0` for backwards compatibility.
+   */
   from?: SendFromOptions | Account | WatchOnlyAccount | number;
   to: string;
+  /**
+   * Amount to send in **zatoshis** (`1 ZEC = 100_000_000` zatoshis).
+   * `bigint` is preferred; `number` is accepted only for safe integers (`Number.isSafeInteger`).
+   * Use `zecToZatoshis("1.5")` to convert human-readable ZEC decimal strings.
+   */
   amount: bigint | number;
   memo?: string;
   minConfs?: number;
@@ -37,6 +52,14 @@ export interface SendOptions {
    * Set this to true to send with only the local anchor root (a warning is logged).
    */
   allowUnverifiedAnchor?: boolean;
+}
+
+/** Thrown when `send()` receives an invalid, non-positive, non-integer, unsafe-integer, or out-of-range zatoshi amount. */
+export class InvalidAmountError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidAmountError';
+  }
 }
 
 /** Thrown when transaction sending is attempted from a watch-only account lacking spending authority. */
@@ -121,15 +144,45 @@ export function warmupProver(): void {
   coreWarmupProver();
 }
 
+function validateSendAmount(rawAmount: unknown): bigint {
+  let amount: bigint;
+  if (typeof rawAmount === 'bigint') {
+    amount = rawAmount;
+  } else if (typeof rawAmount === 'number') {
+    if (!Number.isSafeInteger(rawAmount)) {
+      throw new InvalidAmountError(
+        `Invalid send amount (${String(rawAmount)}): amount must be a positive safe-integer or bigint number of zatoshis (1 ZEC = ${ZATOSHIS_PER_ZEC}). Use zecToZatoshis("1.5") to convert from ZEC.`
+      );
+    }
+    amount = BigInt(rawAmount);
+  } else {
+    throw new InvalidAmountError(
+      `Invalid send amount (got ${rawAmount === null ? 'null' : typeof rawAmount}): amount must be a positive integer number of zatoshis (1 ZEC = ${ZATOSHIS_PER_ZEC}). Use zecToZatoshis("1.5") to convert from ZEC.`
+    );
+  }
+
+  if (amount <= 0n || amount > MAX_MONEY_ZATOSHIS) {
+    throw new InvalidAmountError(
+      `Invalid send amount (${amount} zatoshis): amount must be a positive integer number of zatoshis between 1 and ${MAX_MONEY_ZATOSHIS} (1 ZEC = ${ZATOSHIS_PER_ZEC}). Use zecToZatoshis("1.5") to convert from ZEC.`
+    );
+  }
+  return amount;
+}
+
 /**
  * High-level atomic transaction send pipeline:
- * 1. Checks tip & syncs wallet if needed.
- * 2. Selects an anchor height (tip - 5, min 2) and verifies tree root against getTreeState.
- * 3. Queries spendable notes and calculates ZIP-317 fee.
- * 4. Places an in-flight reservation on selected notes.
- * 5. Builds and Halo2-proves the V6 Ironwood transaction asynchronously.
- * 6. Broadcasts raw transaction to network via lightd client.
- * 7. Marks reservation as broadcast.
+ *
+ * `opts.amount` is in **zatoshis** (`1 ZEC = 100_000_000` zatoshis; `bigint` preferred, safe-integer `number` accepted;
+ * use `zecToZatoshis("1.5")` to convert from ZEC). Always pass `from: account` so spending keys remain inside the core.
+ *
+ * 1. Validates `amount` (fails closed with `InvalidAmountError` before any network or watch-only check).
+ * 2. Checks tip & syncs wallet if needed.
+ * 3. Selects an anchor height (tip - 5, min 2) and verifies tree root against getTreeState.
+ * 4. Queries spendable notes and calculates ZIP-317 fee.
+ * 5. Places an in-flight reservation on selected notes.
+ * 6. Builds and Halo2-proves the V6 Ironwood transaction asynchronously.
+ * 7. Broadcasts raw transaction to network via lightd client.
+ * 8. Marks reservation as broadcast.
  * If building, proving, or broadcast fails, the reservation is canceled immediately.
  *
  * Returns a `Promise<SendResult>`. `SendResult.txid` contains the transaction identifier
@@ -144,7 +197,7 @@ export function warmupProver(): void {
  */
 export async function send(opts: SendOptions): Promise<SendResult> {
   const { client, wallet, to, amount: rawAmount, memo } = opts;
-  const amount = typeof rawAmount === 'bigint' ? rawAmount : BigInt(rawAmount);
+  const amount = validateSendAmount(rawAmount);
   const minConfs = opts.minConfs ?? 1;
 
   // 0. Immediate guard: Watch-only accounts have no spend keys or spend handle and cannot author spends.
