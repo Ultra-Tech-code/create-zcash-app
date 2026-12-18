@@ -144,6 +144,9 @@ export function planSwitchEnvLocal(
       }
       return line;
     }
+    if (key === 'ZCASH_REGTEST_NU7_ONLY') {
+      return null as any;
+    }
     if (key === 'ZCASH_BIRTHDAY') {
       found.add(key);
       if (networkChanged) {
@@ -171,9 +174,13 @@ export function planSwitchEnvLocal(
     birthdayCommented = true;
     nextLines.push(`# ZCASH_BIRTHDAY= # network changed ${previousNetwork} -> ${options.targetNetwork}; set a birthday for ${options.targetNetwork}`);
   }
+  const filteredLines = nextLines.filter((l) => l !== null);
+  if (options.targetNetwork === 'regtest' && options.endpoint.includes(':38137')) {
+    filteredLines.push('ZCASH_REGTEST_NU7_ONLY=1');
+  }
 
   return {
-    content: nextLines.join('\n') + '\n',
+    content: filteredLines.join('\n') + '\n',
     previousNetwork,
     networkChanged,
     hadMnemonic,
@@ -408,11 +415,11 @@ export async function executeSend(
     });
   } finally {
     if (!deps?.client) {
-      await client.close().catch(() => {});
+      await client.close().catch(() => { });
     }
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
-    } catch {}
+    } catch { }
   }
 
   return {
@@ -538,7 +545,7 @@ program
       process.exit(1);
     } finally {
       if (client) {
-        await client.close().catch(() => {});
+        await client.close().catch(() => { });
       }
     }
   });
@@ -662,7 +669,7 @@ export async function executeFund(
     throw err;
   } finally {
     if (!deps?.client) {
-      await client.close().catch(() => {});
+      await client.close().catch(() => { });
     }
   }
 
@@ -1135,14 +1142,14 @@ program
     fs.writeFileSync(envPath, plan.content, { mode: 0o600 });
     try {
       fs.chmodSync(envPath, 0o600);
-    } catch {}
+    } catch { }
 
     // Update zcash.config.json
     let configData: any = {};
     if (fs.existsSync(configPath)) {
       try {
         configData = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      } catch (e) {}
+      } catch (e) { }
     }
     configData.network = targetNetwork;
     configData.connectionMode = connectionMode;
@@ -1495,6 +1502,55 @@ function updateZebraTomlActivation(zebraConfig: string, nu8Height: number | null
   return updated;
 }
 
+function persistRegtestConsensusProfile(nu8Height: number | null): void {
+  const stateDir = path.join(os.homedir(), '.zcash-dev');
+  const markerPath = path.join(stateDir, 'regtest-nu7-only');
+  try {
+    if (nu8Height === null) {
+      fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(markerPath, '1\n', { mode: 0o600 });
+    } else if (fs.existsSync(markerPath)) {
+      fs.unlinkSync(markerPath);
+    }
+  } catch {
+    // Non-fatal if home dir is read-only in restricted sandboxes
+  }
+
+  const envLocalPath = path.resolve(process.cwd(), '.env.local');
+  if (fs.existsSync(envLocalPath)) {
+    try {
+      const raw = fs.readFileSync(envLocalPath, 'utf8');
+      const lines = raw.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+      const filtered = lines.filter((line) => envLineKey(line) !== 'ZCASH_REGTEST_NU7_ONLY');
+      if (nu8Height === null) {
+        filtered.push('ZCASH_REGTEST_NU7_ONLY=1');
+      }
+      fs.writeFileSync(envLocalPath, filtered.join('\n') + '\n', { mode: 0o600 });
+    } catch {
+      // Non-fatal if .env.local is read-only
+    }
+  }
+}
+
+function syncRegtestConsensusEnvFromContext(): void {
+  if (process.env.ZCASH_REGTEST_NU7_ONLY !== undefined || process.env.ZCASH_REGTEST_NU8_HEIGHT !== undefined) {
+    return;
+  }
+  const env = loadProjectEnv();
+  if (env.ZCASH_REGTEST_NU7_ONLY === '1') {
+    process.env.ZCASH_REGTEST_NU7_ONLY = '1';
+    return;
+  }
+  if (env.ZCASH_REGTEST_STACK === 'zaino' || (env.ZCASH_ENDPOINT || '').includes(':38137')) {
+    process.env.ZCASH_REGTEST_NU7_ONLY = '1';
+    return;
+  }
+  const markerPath = path.join(os.homedir(), '.zcash-dev', 'regtest-nu7-only');
+  if (fs.existsSync(markerPath)) {
+    process.env.ZCASH_REGTEST_NU7_ONLY = '1';
+  }
+}
+
 function updateZalletTomlActivation(zalletConfig: string, nu8Height: number | null): string {
   let updated = zalletConfig.replace(/^\s*"42e13092:[^"]*",?.*\r?\n?/gm, '');
   if (nu8Height !== null) {
@@ -1552,7 +1608,7 @@ function verifyFullStackZalletHealthy(regtestDir: string): void {
       console.error(`❌ Zallet container is unhealthy (running=${running}, restarting=${restarting}, restarts=${restartCount}).`);
       try {
         execSync(`cd "${regtestDir}" && docker compose logs --no-color --tail 40 zallet`, { stdio: 'inherit' });
-      } catch {}
+      } catch { }
       process.exit(1);
     }
   } catch (err: any) {
@@ -1609,7 +1665,7 @@ regtestCmd
           process.exit(1);
         }
       }
-    } catch {}
+    } catch { }
 
     // Verify or build stack images
     if (stack === 'zaino') {
@@ -1618,7 +1674,7 @@ regtestCmd
       try {
         execSync(`docker image inspect "${zainoImg}"`, { stdio: 'ignore' });
         hasImage = true;
-      } catch {}
+      } catch { }
       if (!hasImage) {
         console.log(`\n📦 Image "${zainoImg}" not found locally. Building Zaino feat/nu7 from source (~3+ minutes)...`);
         execSync(`cd "${regtestDir}" && docker compose build zaino`, { stdio: 'inherit' });
@@ -1648,9 +1704,10 @@ regtestCmd
       if (nu8Height !== null) {
         console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (default).`);
       } else {
-        console.log('✅ Configured Zebra regtest for NU7-only (set ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
+        console.log('✅ Configured Zebra regtest for NU7-only (auto-persisted ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
       }
     }
+    persistRegtestConsensusProfile(nu8Height);
 
     const zalletTomlPath = path.join(regtestDir, 'zallet.toml');
     if (fs.existsSync(zalletTomlPath)) {
@@ -1685,7 +1742,7 @@ regtestCmd
           ready = true;
           break;
         }
-      } catch (e) {}
+      } catch (e) { }
       await new Promise((r) => setTimeout(r, 1000));
     }
     if (!ready) {
@@ -1841,9 +1898,10 @@ regtestCmd
       if (nu8Height !== null) {
         console.log(`✅ Configured Zebra regtest with NU8 activation at height ${nu8Height} (default).`);
       } else {
-        console.log('✅ Configured Zebra regtest for NU7-only (set ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
+        console.log('✅ Configured Zebra regtest for NU7-only (auto-persisted ZCASH_REGTEST_NU7_ONLY=1 for SDK/core).');
       }
     }
+    persistRegtestConsensusProfile(nu8Height);
 
     const zalletTomlPath = path.join(regtestDir, 'zallet.toml');
     if (fs.existsSync(zalletTomlPath)) {
@@ -1874,7 +1932,7 @@ regtestCmd
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getblockchaininfo', params: [] }),
         });
         if (res.ok) break;
-      } catch (e) {}
+      } catch (e) { }
       await new Promise((r) => setTimeout(r, 1000));
     }
 
@@ -1894,6 +1952,7 @@ const isEntrypoint =
     process.argv[1].endsWith('dist/cli.js'));
 
 if (isEntrypoint) {
+  syncRegtestConsensusEnvFromContext();
   program.parse(process.argv);
 }
 
