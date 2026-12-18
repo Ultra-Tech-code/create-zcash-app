@@ -1,0 +1,31 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "docker:pinDigests"
+  ],
+  "packageRules": [
+    {
+      "description": "Group librustzcash / Zcash core crates together",
+      "matchManagers": ["cargo"],
+      "matchPackagePatterns": ["^zcash_", "^orchard$", "^sapling-crypto$", "^shardtree$", "^incrementalmerkletree$", "^pczt$", "^zip321$"],
+      "groupName": "librustzcash crates"
+    },
+    {
+      "description": "Pin Docker image digests in regtest compose files and scaffold templates",
+      "matchManagers": ["docker-compose"],
+      "pinDigests": true
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "Sync STACK_IMAGES pins in packages/cli/src/stack-images.ts (also enforced by packages/dev/test/stack-images.test.mjs)",
+      "customType": "regex",
+      "fileMatch": ["^packages/cli/src/stack-images\\.ts$"],
+      "matchStrings": [
+        "'(?<depName>[^':]+):(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]+)'"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
