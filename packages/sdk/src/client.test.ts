@@ -141,23 +141,23 @@ describe('Chain Identity Guard', () => {
     await client.close();
   });
 
-  it('derives expected branch ID for regtest default (NU7) from crate params', async () => {
-    // 1. Default regtest: NU7 (0x77190ad9)
+  it('derives expected branch ID for regtest default (NU8 at height >= 5) from crate params', async () => {
+    // 1. Default regtest: NU8 (0x42e13092) at height >= 5
     const clientDefault = createClient({ endpoint: '127.0.0.1:39067', network: 'regtest' });
 
     vi.spyOn(clientDefault, 'getInfo').mockResolvedValue({
-      version: '7.0.0',
+      version: '8.0.0',
       vendor: 'Zebra',
       taddrSupport: true,
       chainName: 'regtest',
       saplingActivationHeight: '1',
-      consensusBranchId: '77190ad9',
+      consensusBranchId: '42e13092',
       blockHeight: '10',
     });
 
     const resultDefault = await clientDefault.assertChainIdentity();
-    expect(resultDefault.consensusBranchId).toBe('77190ad9');
-    expect(resultDefault.expectedBranchId).toBe('77190ad9');
+    expect(resultDefault.consensusBranchId).toBe('42e13092');
+    expect(resultDefault.expectedBranchId).toBe('42e13092');
 
     await clientDefault.close();
   });

@@ -100,9 +100,20 @@ fn test_consensus_branch_id_derivation() {
         get_consensus_branch_id_for_height("testnet", 4_726_000).expect("testnet NU8"),
         0x42e1_3092
     );
-    // Default regtest remains NU7 so Zebra 7.3.0 regtest stacks are unaffected
+    // Default regtest activates NU7 at height 2 and NU8 at height 5
     assert_eq!(
-        get_consensus_branch_id_for_height("regtest", 10_000).expect("regtest stays NU7"),
+        get_consensus_branch_id_for_height("regtest", 4).expect("regtest NU7 before height 5"),
+        0x7719_0ad9
+    );
+    assert_eq!(
+        get_consensus_branch_id_for_height("regtest", 5).expect("regtest NU8 at height 5"),
+        0x42e1_3092
+    );
+
+    // Opt-out NU7-only regtest params: NU7 at 2, Nu8 = None
+    let regtest_nu7_only = zcash_core::consensus::regtest_consensus_params_with_upgrades(Some(2), None);
+    assert_eq!(
+        u32::from(BranchId::for_height(&regtest_nu7_only, zcash_core::consensus::BlockHeight::from_u32(10_000))),
         0x7719_0ad9
     );
 

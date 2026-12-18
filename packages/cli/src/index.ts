@@ -546,6 +546,7 @@ program
       '# create-zcash-app environment config',
       `ZCASH_NETWORK=${network}`,
       ...(network === 'regtest' ? [`ZCASH_REGTEST_STACK=${regtestStack}`] : []),
+      ...(network === 'regtest' && regtestStack === 'zaino' ? ['ZCASH_REGTEST_NU7_ONLY=1'] : []),
       `ZCASH_ENDPOINT=${endpoint}`,
       `ZCASH_ZEBRA_RPC=${zebraRpc || ''}`,
       `ZCASH_BIRTHDAY=${birthday}`,
@@ -577,6 +578,7 @@ program
       '# create-zcash-app example environment config',
       `ZCASH_NETWORK=${network}`,
       ...(network === 'regtest' ? [`ZCASH_REGTEST_STACK=${regtestStack}`] : []),
+      ...(network === 'regtest' && regtestStack === 'zaino' ? ['ZCASH_REGTEST_NU7_ONLY=1'] : []),
       `ZCASH_ENDPOINT=${redactSecretUrl(endpoint)}`,
       `ZCASH_ZEBRA_RPC=${redactSecretUrl(zebraRpc || '')}`,
       'ZCASH_BIRTHDAY=',
@@ -642,7 +644,7 @@ program
         } else if (regtestStack === 'full') {
           composeContent = `services:
   zebra:
-    image: ${STACK_IMAGES.zebraFull}
+    image: ${STACK_IMAGES.zebra}
     restart: unless-stopped
     ports:
       - "39232:18232"

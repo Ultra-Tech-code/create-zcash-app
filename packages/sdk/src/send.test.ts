@@ -121,7 +121,7 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
   function createMockClient(): ZcashClient {
     return {
       config: { network: 'regtest', endpoint: '127.0.0.1:39067' },
-      getInfo: vi.fn().mockResolvedValue({ blockHeight: '10', consensusBranchId: '77190ad9' }),
+      getInfo: vi.fn().mockResolvedValue({ blockHeight: '10', consensusBranchId: '42e13092' }),
       getTreeState: vi.fn().mockResolvedValue({
         network: 'regtest',
         height: '5',
@@ -735,10 +735,10 @@ describe('P5: Async Proving, Send Pipeline, and Pending-Spend Tracking', () => {
       ).rejects.toThrow(ConsensusBranchMismatchError);
     });
 
-    it('accepts regtest default (NU7) when node reports 77190ad9', async () => {
+    it('accepts regtest default (NU8) when node reports 42e13092', async () => {
       insertMockNote(21, 500_000_000, 2, '21'.repeat(32));
       const mockClient = createMockClient();
-      mockClient.getInfo = vi.fn().mockResolvedValue({ blockHeight: '10', consensusBranchId: '77190ad9' });
+      mockClient.getInfo = vi.fn().mockResolvedValue({ blockHeight: '10', consensusBranchId: '42e13092' });
 
       vi.spyOn(wallet, 'getTreeRootAtHeight').mockReturnValue(Buffer.from(mockFrontierRoot, 'hex'));
       vi.spyOn(wallet, 'querySpendableNotes').mockReturnValue([

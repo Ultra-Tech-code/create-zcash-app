@@ -41,13 +41,12 @@ function composeImages(compose) {
 describe('Scaffolded docker-compose image pins match dev stacks', () => {
   it('uses the same zebra and lightwalletd tag+digest as packages/dev/docker/stacks', () => {
     const expectedZebra = extractDevImage('lightwalletd', 'zebra', 'zfnd/zebra:8.0.0');
-    const expectedZebraFull = extractDevImage('full', 'zebra', 'zfnd/zebra:7.3.0');
+    const expectedZebraFull = extractDevImage('full', 'zebra', 'zfnd/zebra:8.0.0');
     const expectedLightwalletd = extractDevImage('lightwalletd', 'lightwalletd', 'electriccoinco/lightwalletd');
     assert.strictEqual(STACK_IMAGES.zebra, expectedZebra, 'shared zebra constant matches dev stack');
-    assert.strictEqual(STACK_IMAGES.zebraFull, expectedZebraFull, 'shared full-stack zebra constant matches dev stack');
+    assert.strictEqual(expectedZebraFull, expectedZebra, 'full-stack zebra constant matches dev stack');
     assert.strictEqual(STACK_IMAGES.lightwalletd, expectedLightwalletd, 'shared lightwalletd constant matches dev stack');
     assert.match(STACK_IMAGES.zebra, /@sha256:[0-9a-f]{64}$/, 'zebra pin includes a digest');
-    assert.match(STACK_IMAGES.zebraFull, /@sha256:[0-9a-f]{64}$/, 'zebraFull pin includes a digest');
     assert.match(STACK_IMAGES.lightwalletd, /@sha256:[0-9a-f]{64}$/, 'lightwalletd pin includes a digest');
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stack-image-test-'));
@@ -62,8 +61,7 @@ describe('Scaffolded docker-compose image pins match dev stacks', () => {
         assert.strictEqual(run.status, 0, `scaffold ${stack} failed: ${run.stderr}`);
         const compose = fs.readFileSync(path.join(tempDir, name, 'docker-compose.yml'), 'utf8');
         const images = composeImages(compose);
-        const wantZebra = stack === 'full' ? expectedZebraFull : expectedZebra;
-        assert.ok(images.includes(wantZebra), `${stack} compose uses dev zebra pin ${wantZebra}, got ${images.join(', ')}`);
+        assert.ok(images.includes(expectedZebra), `${stack} compose uses dev zebra pin ${expectedZebra}, got ${images.join(', ')}`);
         if (stack !== 'zaino') {
           assert.ok(
             images.includes(expectedLightwalletd),

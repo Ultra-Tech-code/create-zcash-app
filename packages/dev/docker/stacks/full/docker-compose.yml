@@ -2,8 +2,8 @@ name: zcash-regtest-full
 
 services:
   zebra:
-    # zfnd/zebra:7.3.0 (digest sha256:c1c46dc115a080ac9c760da3d279038e5f108b58929c5c97c70c4a3a3ffc4d9e)
-    image: ${ZEBRA_IMAGE:-zfnd/zebra:7.3.0}
+    # zfnd/zebra:8.0.0 (digest sha256:f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571)
+    image: ${ZEBRA_IMAGE:-zfnd/zebra:8.0.0}
     command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]
     ports:
       - "127.0.0.1:${ZEBRA_RPC_PORT:-39232}:18232"
@@ -34,7 +34,8 @@ services:
     stop_grace_period: 15s
 
   zallet:
-    image: ${ZALLET_IMAGE:-zodlinc/zallet@sha256:682ba6f9a9931ac25f6a2eb2218f39e0bf5295c3cbe4d8dfa3fc275c34559506}
+    # zodlinc/zallet:v0.1.0-beta.5 (digest sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f)
+    image: ${ZALLET_IMAGE:-zodlinc/zallet@sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f}
     user: "0:0"
     tmpfs:
       - /tmp

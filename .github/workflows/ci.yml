@@ -264,3 +264,58 @@ jobs:
       - name: Dry-run NAPI pre-publish
         run: pnpm --filter @zcash-app/core run prepublish
 
+  regtest-e2e:
+    name: regtest e2e (lightwalletd NU8 default & NU7 opt-out)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.3
+          run_install: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies & build packages
+        run: |
+          pnpm install
+          pnpm --filter @zcash-app/core run build --target x86_64-unknown-linux-gnu
+          pnpm --filter @zcash-app/sdk build
+          pnpm --filter create-zcash-app build
+          pnpm --filter zcash-dev build
+
+      - name: Regtest NU8 (default, no flags/env) end-to-end
+        run: node scripts/trial_nu8_regtest.mjs
+
+      - name: Regtest NU7 opt-out (--nu7 / ZCASH_REGTEST_NU7_ONLY=1)
+        env:
+          ZCASH_REGTEST_NU7_ONLY: "1"
+        run: |
+          node packages/dev/dist/cli.js regtest wipe --yes --stack lightwalletd --nu7
+          node packages/dev/dist/cli.js regtest up --stack lightwalletd --nu7
+          node -e '
+            (async () => {
+              const assert = (await import("node:assert/strict")).default;
+              const { createClient } = await import("./packages/sdk/dist/client.js");
+              const client = createClient({ endpoint: "http://127.0.0.1:39067", network: "regtest" });
+              const info = await client.getInfo();
+              assert.equal(info.consensusBranchId, "77190ad9", "expected NU7 branch 77190ad9 under --nu7");
+              await client.assertChainIdentity();
+              await client.close();
+              console.log("✅ NU7 opt-out GetLightdInfo & assertChainIdentity passed:", info.consensusBranchId);
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Teardown regtest containers
+        if: always()
+        run: node packages/dev/dist/cli.js regtest down --stack lightwalletd || true
+
+
