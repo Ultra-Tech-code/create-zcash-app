@@ -154,3 +154,47 @@ fn test_wallet_handle_lifecycle_and_async_scan() {
     let cancelled = wallet.cancel_reservation(Buffer::from(txid_bytes)).expect("cancel");
     println!("  Reservation cancel returned status {}", cancelled);
 }
+
+#[test]
+fn test_build_and_prove_rejects_invalid_amount_zatoshis() {
+    use zcash_core::JsBuildTransactionRequest;
+
+    let tmp_dir = tempfile::tempdir().expect("tempdir");
+    let db_path = tmp_dir.path().join("amount_guard.db").to_string_lossy().into_owned();
+    let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    let acct = zcash_core::internal_derive_account_from_mnemonic(mnemonic, 0, "regtest").expect("derive");
+    let wallet = WalletHandle::open(
+        db_path,
+        "regtest".to_string(),
+        acct.ufvk,
+        Some("amount_guard".to_string()),
+        Some(1),
+        None,
+    )
+    .expect("open wallet");
+
+    for bad_amount in [0i64, -1, -5, 2_100_000_000_000_001] {
+        let req = JsBuildTransactionRequest {
+            spend_handle: Some(acct.spend_handle),
+            spending_key_bytes: None,
+            recipient_address: acct.unified_address.clone(),
+            amount_zatoshis: bad_amount,
+            memo: None,
+            anchor_height: 2,
+            anchor_bytes: Buffer::from(vec![0u8; 32]),
+            spendable_note_ids: vec![1],
+            reservation_id: Buffer::from(vec![0u8; 32]),
+            expiry_height: None,
+        };
+        let err = match wallet.build_and_prove_sync(req) {
+            Err(e) => e,
+            Ok(_) => panic!("must reject invalid amount_zatoshis {}", bad_amount),
+        };
+        assert!(
+            err.reason.contains("Invalid amount_zatoshis"),
+            "unexpected error for {}: {}",
+            bad_amount,
+            err.reason
+        );
+    }
+}

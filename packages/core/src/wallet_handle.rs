@@ -1059,6 +1059,17 @@ impl Task for BuildTransactionTask {
     type JsValue = JsBuiltTransaction;
 
     fn compute(&mut self) -> Result<Self::Output> {
+        const MAX_MONEY_ZATOSHIS: i64 = 2_100_000_000_000_000;
+        if self.req.amount_zatoshis <= 0 || self.req.amount_zatoshis > MAX_MONEY_ZATOSHIS {
+            return Err(Error::new(
+                Status::InvalidArg,
+                format!(
+                    "Invalid amount_zatoshis ({}): must be a positive integer between 1 and {} zatoshis",
+                    self.req.amount_zatoshis, MAX_MONEY_ZATOSHIS
+                ),
+            ));
+        }
+
         let sk = if let Some(handle) = self.req.spend_handle {
             let usk = crate::get_spending_key(handle)
                 .ok_or_else(|| Error::new(Status::InvalidArg, format!("Spend handle {} not found", handle)))?;
