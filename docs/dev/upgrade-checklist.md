@@ -4,6 +4,8 @@ This checklist tracks how `create-zcash-app` stays current with upstream Zcash i
 
 ## 1. Automated Dependency Monitoring
 
+> **Prerequisite**: The **Renovate GitHub App** must be installed on the repository by the repository owner for `.github/renovate.json` to run automatically.
+
 - [`.github/renovate.json`](../../.github/renovate.json) monitors:
   - `cargo` dependencies (grouped for `librustzcash` crates).
   - `docker-compose` image tags + digests across `packages/dev/docker/stacks/` and `packages/cli/templates/`.

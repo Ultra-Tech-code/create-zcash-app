@@ -8,7 +8,15 @@
     {
       "description": "Group librustzcash / Zcash core crates together",
       "matchManagers": ["cargo"],
-      "matchPackagePatterns": ["^zcash_", "^orchard$", "^sapling-crypto$", "^shardtree$", "^incrementalmerkletree$", "^pczt$", "^zip321$"],
+      "matchPackageNames": [
+        "/^zcash_/",
+        "/^orchard$/",
+        "/^sapling-crypto$/",
+        "/^shardtree$/",
+        "/^incrementalmerkletree$/",
+        "/^pczt$/",
+        "/^zip321$/"
+      ],
       "groupName": "librustzcash crates"
     },
     {
@@ -21,10 +29,11 @@
     {
       "description": "Sync STACK_IMAGES pins in packages/cli/src/stack-images.ts (also enforced by packages/dev/test/stack-images.test.mjs)",
       "customType": "regex",
-      "fileMatch": ["^packages/cli/src/stack-images\\.ts$"],
+      "managerFilePatterns": ["/^packages\\/cli\\/src\\/stack-images\\.ts$/"],
       "matchStrings": [
-        "'(?<depName>[^':]+):(?<currentValue>[^'@]+)@(?<currentDigest>sha256:[a-f0-9]+)'"
+        ":\\s*\"(?<depName>[a-z0-9_.-]+/[a-z0-9_.-]+)(?::(?<currentValue>[^\"@]+))?(?:@(?<currentDigest>sha256:[a-f0-9]+))?\""
       ],
+      "currentValueTemplate": "{{#if currentValue}}{{currentValue}}{{else}}latest{{/if}}",
       "datasourceTemplate": "docker"
     }
   ]
