@@ -1952,7 +1952,9 @@ const isEntrypoint =
     process.argv[1].endsWith('dist/cli.js'));
 
 if (isEntrypoint) {
-  syncRegtestConsensusEnvFromContext();
+  if (process.argv[2] !== 'regtest') {
+    syncRegtestConsensusEnvFromContext();
+  }
   program.parse(process.argv);
 }
 
