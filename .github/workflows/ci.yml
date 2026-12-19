@@ -197,6 +197,11 @@ jobs:
       - name: Checkout example tests
         run: pnpm --filter example-checkout test
 
+      - name: Build dashboard and run release audit
+        run: |
+          pnpm --filter @zcash-app/dashboard build
+          node scripts/release-audit.mjs
+
       - name: Install pinned mdBook (v0.5.4), mdbook-linkcheck2 (v0.13.0) & mdbook-mermaid (v0.17.1)
         run: |
           MDBOOK_VERSION="v0.5.4"

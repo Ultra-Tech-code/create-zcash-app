@@ -76,4 +76,4 @@ const result = await send({
 - Enables watch-only account operation across all stacks without custody risk.
 
 ### 8. Partially Created Zcash Transactions (`PCZT`)
-- **Status in v0.1.0**: Partially Created Zcash Transactions (ZIP 370 / PCZT) allow offline signers and hardware wallets to construct, inspect, and sign transactions in multi-party or air-gapped environments. While the upstream Zallet beta.4 backend includes RPC methods for PCZTs (`pczt_create`), the high-level `@zcash-app/sdk` client does not yet expose a standalone PCZT creation and combining pipeline.
+- **Status in v0.1.0**: Partially Created Zcash Transactions (ZIP 370 / PCZT) allow offline signers and hardware wallets to construct, inspect, and sign transactions in multi-party or air-gapped environments. While the upstream Zallet `v0.1.0-beta.5` backend includes RPC methods for PCZTs (`pczt_create`), the high-level `@zcash-app/sdk` client does not yet expose a standalone PCZT creation and combining pipeline.
