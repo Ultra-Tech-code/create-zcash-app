@@ -340,9 +340,13 @@ jobs:
           version: 11.5.3
           run_install: false
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Install dependencies & build packages
         run: |
           pnpm install
+          pnpm --filter @zcash-app/core run build --target x86_64-unknown-linux-gnu
           pnpm --filter @zcash-app/sdk build
           pnpm --filter create-zcash-app build
           pnpm --filter zcash-dev build
