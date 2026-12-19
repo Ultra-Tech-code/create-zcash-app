@@ -40,22 +40,40 @@ const TEXT_EXTENSIONS = new Set([
 function loadAllowlist() {
   const allowlistPath = path.join(REPO_ROOT, 'docs/dev/stale-allowlist.txt');
   const lines = fs.readFileSync(allowlistPath, 'utf8').split('\n');
-  const entries = [];
+  const dirEntries = [];
+  const lineEntries = [];
   for (const raw of lines) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
-    const [prefix, reason] = line.split('|').map((s) => s.trim());
-    if (!prefix || !reason) {
-      throw new Error(`Invalid allowlist entry in docs/dev/stale-allowlist.txt: ${raw}`);
+    if (line.startsWith('DIR:')) {
+      const rest = line.slice(4);
+      const [prefix, reason] = rest.split('|').map((s) => s.trim());
+      if (!prefix || !reason) {
+        throw new Error(`Invalid DIR allowlist entry in docs/dev/stale-allowlist.txt: ${raw}`);
+      }
+      dirEntries.push({ prefix, reason });
+    } else if (line.startsWith('LINE:')) {
+      const rest = line.slice(5);
+      const parts = rest.split('|').map((s) => s.trim());
+      if (parts.length < 3 || !parts[0] || !parts[1] || !parts[2]) {
+        throw new Error(`Invalid LINE allowlist entry in docs/dev/stale-allowlist.txt: ${raw}`);
+      }
+      lineEntries.push({ file: parts[0], substring: parts[1], reason: parts.slice(2).join(' | ') });
+    } else {
+      throw new Error(`Allowlist entry must start with DIR: or LINE:: ${raw}`);
     }
-    entries.push({ prefix, reason });
   }
-  return entries;
+  return { dirEntries, lineEntries };
 }
 
-function isAllowlisted(relPath, allowlist) {
+function isDirAllowlisted(relPath, allowlist) {
   const normalized = relPath.replace(/\\/g, '/');
-  return allowlist.some((entry) => normalized === entry.prefix || normalized.startsWith(entry.prefix));
+  return allowlist.dirEntries.some((entry) => normalized === entry.prefix || normalized.startsWith(entry.prefix));
+}
+
+function isLineAllowlisted(relPath, lineText, allowlist) {
+  const normalized = relPath.replace(/\\/g, '/');
+  return allowlist.lineEntries.some((entry) => entry.file === normalized && lineText.includes(entry.substring));
 }
 
 function isTextFile(filePath) {
@@ -80,27 +98,34 @@ function walkFiles(dir) {
   return out;
 }
 
-function scanText(content, label, currentVersion, violations) {
-  for (const { name, regex } of BANNED_PATTERNS) {
-    regex.lastIndex = 0;
-    const m = regex.exec(content);
-    if (m) {
-      violations.push(`${label}: matched banned pattern "${name}" ("${m[0]}")`);
-    }
-  }
-  const alphaRegex = /0\.1\.0-alpha\.\d+/g;
-  let am;
-  while ((am = alphaRegex.exec(content)) !== null) {
-    const ver = am[0];
-    if (ver === currentVersion) continue;
-    const before = content.slice(Math.max(0, am.index - 24), am.index);
-    // Allow historical/migration prose like "removed in 0.1.0-alpha.5", "pre-0.1.0-alpha.8", "before 0.1.0-alpha.8", "from `0.1.0-alpha.7`", "since `0.1.0-alpha.5`"
-    const after = content.slice(am.index + ver.length, am.index + ver.length + 30);
-    if (/(?:in\s+|pre-|before\s+|from\s+|since\s+)[`'"]?$/i.test(before) || /^[`'"]?\s*(?:changes|or an earlier release)\b/i.test(after)) {
+function scanText(content, label, currentVersion, violations, relPath = null, allowlist = null) {
+  const lines = content.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const lineText = lines[i];
+    if (relPath && allowlist && isLineAllowlisted(relPath, lineText, allowlist)) {
       continue;
     }
-    violations.push(`${label}: stale version "${ver}" (expected "${currentVersion}")`);
-    break;
+    const lineLabel = lines.length > 1 ? `${label}:${i + 1}` : label;
+    for (const { name, regex } of BANNED_PATTERNS) {
+      regex.lastIndex = 0;
+      const m = regex.exec(lineText);
+      if (m) {
+        violations.push(`${lineLabel}: matched banned pattern "${name}" ("${m[0]}")`);
+      }
+    }
+    const alphaRegex = /0\.1\.0-alpha\.\d+/g;
+    let am;
+    while ((am = alphaRegex.exec(lineText)) !== null) {
+      const ver = am[0];
+      if (ver === currentVersion) continue;
+      const before = lineText.slice(Math.max(0, am.index - 24), am.index);
+      const after = lineText.slice(am.index + ver.length, am.index + ver.length + 30);
+      if (/(?:in\s+|pre-|before\s+|from\s+|since\s+)[`'"]?$/i.test(before) || /^[`'"]?\s*(?:changes|or an earlier release)\b/i.test(after)) {
+        continue;
+      }
+      violations.push(`${lineLabel}: stale version "${ver}" (expected "${currentVersion}")`);
+      break;
+    }
   }
 }
 
@@ -119,10 +144,10 @@ async function main() {
   // 1. Scan repo docs/src and README.md
   for (const file of [path.join(REPO_ROOT, 'README.md'), ...walkFiles(path.join(REPO_ROOT, 'docs/src'))]) {
     const rel = path.relative(REPO_ROOT, file);
-    if (isAllowlisted(rel, allowlist)) continue;
+    if (isDirAllowlisted(rel, allowlist)) continue;
     if (!isTextFile(file)) continue;
     const content = fs.readFileSync(file, 'utf8');
-    scanText(content, `repo:${rel}`, currentVersion, violations);
+    scanText(content, `repo:${rel}`, currentVersion, violations, rel, allowlist);
   }
 
   // 2. Pack all 10 publishable packages into a temp dir & inspect every extracted file
