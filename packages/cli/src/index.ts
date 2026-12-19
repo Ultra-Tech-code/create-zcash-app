@@ -5,9 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import { generateMnemonic, validateMnemonic, BIP39_WORDLIST } from './bip39';
 import { redactSecretUrl } from './redact';
-import { STACK_IMAGES } from './stack-images';
+import { STACK_IMAGES, STACK_VERSIONS, NETWORK_CHOICES, REGTEST_STACK_CHOICES } from './stack-images';
 
-export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST, STACK_IMAGES };
+export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST, STACK_IMAGES, STACK_VERSIONS, NETWORK_CHOICES, REGTEST_STACK_CHOICES };
 
 export const REMOTE_ENDPOINTS = {
   regtest: '127.0.0.1:39067',
@@ -260,20 +260,7 @@ program
         type: 'select',
         name: 'network',
         message: 'Which Zcash network do you want to start with?',
-        choices: [
-          {
-            title: '🟢 regtest (Default - NU7 standalone chain, instant mining & faucet)',
-            value: 'regtest',
-          },
-          {
-            title: '🔵 testnet (Public staging with testnet ZEC/TAZ)',
-            value: 'testnet',
-          },
-          {
-            title: '🟠 mainnet (⚠️ Experimental - production with real ZEC)',
-            value: 'mainnet',
-          },
-        ],
+        choices: [...NETWORK_CHOICES],
         initial: 0,
       });
       network = netResponse.network;
@@ -298,20 +285,7 @@ program
             type: 'select',
             name: 'stack',
             message: 'Which regtest stack do you want to use?',
-            choices: [
-              {
-                title: '⚡ Lightwalletd (Default — Zebra 7.0.0 + lightwalletd, ZIP 259 branch 0x77190ad9)',
-                value: 'lightwalletd',
-              },
-              {
-                title: '🧪 Zaino (Experimental RPC backend — Zebra 7.0.0 + Zaino feat/nu7, gRPC :38137; direct mode not offered in this stack; unencrypted regtest-only)',
-                value: 'zaino',
-              },
-              {
-                title: '🏛️  Full (Zebra 7.0.0 indexer + Zallet beta.4 + lightwalletd)',
-                value: 'full',
-              },
-            ],
+            choices: [...REGTEST_STACK_CHOICES],
             initial: 0,
           });
           regtestStack = stackResponse.stack || 'lightwalletd';
@@ -498,7 +472,7 @@ program
       if (typeof options.dockerCompose === 'boolean') {
         generateDockerCompose = options.dockerCompose;
       } else if (process.stdin.isTTY) {
-        const stackLabel = network === 'regtest' ? `${regtestStack || 'nu7'} stack` : network;
+        const stackLabel = network === 'regtest' ? `${regtestStack || 'lightwalletd'} stack` : network;
         const dockerResponse = await prompts({
           type: 'confirm',
           name: 'compose',
@@ -610,10 +584,36 @@ program
     );
     writtenFiles.push('zcash.config.json');
 
-    // 11. Optionally generate docker-compose.yml for local node
+    // 11. Optionally generate docker-compose.yml (and regtest zebra.toml) for local node
     if (generateDockerCompose) {
       let composeContent = '';
       if (network === 'regtest') {
+        const nu8Line = regtestStack === 'zaino' ? '' : '\nNU8 = 5';
+        const zebraTomlContent = `# Zebra regtest configuration (${regtestStack} stack).
+[network]
+network = "Regtest"
+
+[network.testnet_parameters.activation_heights]
+BeforeOverwinter = 1
+Overwinter = 1
+Sapling = 1
+Blossom = 1
+Heartwood = 1
+Canopy = 1
+NU5 = 2
+NU6 = 2
+"NU6.1" = 2
+"NU6.2" = 2
+"NU6.3" = 2
+NU7 = 2${nu8Line}
+
+[mining]
+miner_address = "uregtest1cjtspq0p660zrmhwn8uhzugwpxwyxh3g0yznk885y808v34flmv4fzvdrx5ztsk480lrfkzmx7v0hlhttvtqhdyvc9wwq2qtk84nq20qr3qxtpmcy3tmk6365ey3e5hc48zq3g6spcqlx28j9xzq4lkmhl8d2zt99svv8vtdm9qx3lgn69xjpgwpp605tqffvaygl9kzhcc8ckt306k"
+miner_memo = "regtest"
+`;
+        fs.writeFileSync(path.join(targetDir, 'zebra.toml'), zebraTomlContent);
+        writtenFiles.push('zebra.toml');
+
         if (regtestStack === 'zaino') {
           composeContent = `services:
   zebra:
@@ -622,6 +622,8 @@ program
     ports:
       - "39232:18232"
       - "38080:8080"
+    volumes:
+      - ./zebra.toml:/home/zebra/.config/zebrad.toml:ro
     environment:
       - ZEBRA_NETWORK__NETWORK=Regtest
       - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
@@ -650,6 +652,8 @@ program
       - "39232:18232"
       - "8230:8230"
       - "38080:8080"
+    volumes:
+      - ./zebra.toml:/home/zebra/.config/zebrad.toml:ro
     environment:
       - ZEBRA_NETWORK__NETWORK=Regtest
       - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
@@ -695,6 +699,8 @@ program
     ports:
       - "39232:18232"
       - "38080:8080"
+    volumes:
+      - ./zebra.toml:/home/zebra/.config/zebrad.toml:ro
     environment:
       - ZEBRA_NETWORK__NETWORK=Regtest
       - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
@@ -790,8 +796,9 @@ ${
   generateDockerCompose
     ? `1. **Start the local devnet stack**:
    \`\`\`bash
-   docker compose up -d
+   npx zcash-dev regtest up${regtestStack && regtestStack !== 'lightwalletd' ? ` --stack ${regtestStack}` : ''}
    \`\`\`
+   *(Or run \`docker compose up -d && npx zcash-dev mine 110\` using the included \`zebra.toml\`.)*
 `
     : `1. **Connected to ${connectionMode} indexer**: \`${redactSecretUrl(endpoint)}\`
 `

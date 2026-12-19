@@ -1264,7 +1264,7 @@ exit 0
       { mode: 0o755 }
     );
 
-    const scriptPath = path.resolve(__dirname, '../docker/regtest-nu7/regtest-init.sh');
+    const scriptPath = path.resolve(__dirname, '../docker/stacks/lightwalletd/regtest-init.sh');
 
     // 18a: Generate fails twice, then works -> retries and succeeds
     const stateFile = path.join(tmpDir, 'count.txt');

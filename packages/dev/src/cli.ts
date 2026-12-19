@@ -1448,18 +1448,6 @@ export function resolveRegtestDir(explicitPath?: string, stack: string = 'lightw
     return candidateSrc;
   }
 
-  // Fallback to legacy regtest-nu7 directory if lightwalletd
-  if (normalizedStack === 'lightwalletd') {
-    const legacyBuilt = path.resolve(__dirname, '../docker/regtest-nu7');
-    if (fs.existsSync(legacyBuilt) && fs.existsSync(path.join(legacyBuilt, 'docker-compose.yml'))) {
-      return legacyBuilt;
-    }
-    const legacySrc = path.resolve(__dirname, '../../dev/docker/regtest-nu7');
-    if (fs.existsSync(legacySrc) && fs.existsSync(path.join(legacySrc, 'docker-compose.yml'))) {
-      return legacySrc;
-    }
-  }
-
   return candidateBuilt;
 }
 

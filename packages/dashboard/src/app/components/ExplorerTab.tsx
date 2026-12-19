@@ -128,7 +128,7 @@ export const ExplorerTab: React.FC<ExplorerTabProps> = ({
             <span>🔍</span> Blockchain Explorer
           </h2>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '0.25rem' }}>
-            Inspect shielded NU7 transactions, Orchard/Ironwood actions, commitment trees, and block headers
+            Inspect shielded NU8/NU7 transactions, Orchard/Ironwood actions, commitment trees, and block headers
           </p>
         </div>
 

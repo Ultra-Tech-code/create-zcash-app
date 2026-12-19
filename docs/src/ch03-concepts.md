@@ -10,15 +10,23 @@ Zcash operates across several distinct network contexts, each serving a specific
 
 | Network | Chain ID / Network Name | Status & Purpose | Consensus Branch ID |
 | :--- | :--- | :--- | :--- |
-| **NU7 Regtest** | `regtest` | Isolated local devnet for NU7 testing (3 tiers: Lightwalletd, Zaino, Full) | `0x77190ad9` (at block 2) |
-| **Testnet** | `testnet` | Public staging network (free testnet TAZ) | `0x77190ad9` (post-NU7) |
-| **Mainnet** | `mainnet` | Production blockchain with real economic value | `0x77190ad9` (post-NU7) |
+| **Regtest** | `regtest` | Isolated local devnet (`lightwalletd` and `full` default to **NU8**; `zaino` is **NU7**-only) | `0x42e13092` (at block 5; `0x77190ad9` on `zaino` / `--nu7`) |
+| **Testnet** | `testnet` | Public staging network (free testnet TAZ) | `0x42e13092` (post-NU8) |
+| **Mainnet** | `mainnet` | Production blockchain with real economic value | `0x42e13092` (post-NU8) |
 
 ---
 
-## 2. Consensus Upgrades: NU6.3, NU7, and Activation Heights
+## 2. Consensus Upgrades: NU6.3, NU7, NU8, and Activation Heights
 
 Consensus upgrades in Zcash are activated strictly by **block height**, not by timestamp or clock time.
+
+### Network Upgrade 8 (NU8) Specifications
+
+- **Consensus Branch ID**: `0x42e13092`
+- **Testnet Activation Height**: `4,726,000` (activated)
+- **Mainnet Activation Height**: `3,685,000` (activated)
+- **Regtest Default**: Activated at block `5` on `lightwalletd` and `full` stacks (`--nu7` / `ZCASH_REGTEST_NU7_ONLY=1` opt-out restores NU7-only). `zaino` remains NU7-only by default because Zaino (`feat/nu7` @ `aaf8122a`) cannot deserialize NU8 v7 coinbase blocks (`Unknown transaction format`).
+- **Transaction Versions & SDK Support**: V6 transaction building under NU8 (ZIP 317 height-aware fees; no Sapling outputs) and v7 transaction decoding/decryption (`vgid=0x8787a320`) are supported in `@zcash-app/core` and `@zcash-app/sdk`. Node stack requires `zfnd/zebra:8.0.0`, `electriccoinco/lightwalletd:v0.7.0` (`v0.6.3` rejects v7 blocks), and `zodlinc/zallet:v0.1.0-beta.5` on the `full` stack. Live testnet/mainnet NU8 broadcast remains untested.
 
 ### Network Upgrade 7 (NU7) Specifications
 
@@ -37,16 +45,16 @@ The specifications for Network Upgrade 7 (NU7) are defined in [ZIP 259: Deployme
 
 ### Three-Tier Regtest Architecture
 
-Developers working with `zcash-dev` can select between three local regtest tiers (the Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended):
-- `--stack lightwalletd` (default): Zebra 7.3.0 + Lightwalletd (`127.0.0.1:39067`)
-- `--stack zaino` (experimental): Zebra 7.3.0 + Zaino `feat/nu7` built from source (`127.0.0.1:38137`)
-- `--stack full`: Zebra 7.3.0 + Zallet beta.4 + Lightwalletd (`127.0.0.1:39067` / `8182`)
+Developers working with `zcash-dev` can select between three local regtest tiers (all running `zfnd/zebra:8.0.0`):
+- `--stack lightwalletd` (default): Zebra `8.0.0` + Lightwalletd `v0.7.0` (`127.0.0.1:39067`), NU8 (`0x42e13092`) at block 5 (`--nu7` opt-out)
+- `--stack zaino` (experimental): Zebra `8.0.0` + Zaino `feat/nu7` built from source (`127.0.0.1:38137`), NU7-only (`0x77190ad9`)
+- `--stack full`: Zebra `8.0.0` + Zallet `v0.1.0-beta.5` + Lightwalletd `v0.7.0` (`127.0.0.1:39067` / `8182`), NU8 (`0x42e13092`) at block 5
 
 The three tiers accommodate different integration needs:
 
-1. **Lightwalletd (Default)**: Official, reliable, and fast to launch. Standard light-client stack using [Zebra 7.3.0](https://github.com/ZcashFoundation/zebra/releases/tag/v7.3.0) and official `lightwalletd`, with full verified support for the NU7 consensus branch ID `0x77190ad9`.
-2. **Zaino (Experimental)**: Upstream Zaino 0.10.x releases and `dev` branch still carry placeholder branch ID `0xfffffffe` (open [Zaino Issue #1731](https://github.com/zingolabs/zaino/issues/1731); unmerged [PR #1655](https://github.com/zingolabs/zaino/pull/1655)). The unreleased `feat/nu7` branch (pinned to commit `aaf8122a703704e05147d984f08ff82c789860ad`) resolves this and supports NU7. Running `--stack zaino` compiles Zaino from source in Docker using Rust 1.96.0 (~3+ min build). The stack runs with an RPC backend (works against a remote Zebra RPC; direct state-reader mode is not offered in this stack; direct mode exists upstream and is documented only in the spike). This Zaino build uses the `no_tls_use_unencrypted_traffic` feature; gRPC is plain-text; the stack is REGTEST ONLY, bound to `127.0.0.1` on the host (`127.0.0.1:38137`); never expose it or use it for testnet/mainnet.
-3. **Full Stack (Zallet + Lightwalletd)**: [Zallet v0.1.0-beta.4](https://github.com/zcash/zallet/releases/tag/v0.1.0-beta.4) dropped the `zaino` backend (PR #900) and requires a co-located `zebrad >= 7.0.0` indexer. The full tier runs Zebra 7.3.0 with the internal indexer enabled (`8230`), Zallet (`8182`), and Lightwalletd (`39067`) together against the same chain state.
+1. **Lightwalletd (Default)**: Official, reliable, and fast to launch. Standard light-client stack using [Zebra 8.0.0](https://github.com/ZcashFoundation/zebra/releases/tag/v8.0.0) and `electriccoinco/lightwalletd:v0.7.0`, with verified support for NU8 (`0x42e13092` at height 5) and `--nu7` (`0x77190ad9`) opt-out.
+2. **Zaino (Experimental)**: Upstream Zaino 0.10.x releases and `dev` branch carry placeholder branch ID `0xfffffffe`, and `feat/nu7` (pinned to commit `aaf8122a703704e05147d984f08ff82c789860ad`) fails to deserialize NU8 blocks (`Unknown transaction format`), so `zaino` remains NU7-only (`0x77190ad9`, auto-configured via `ZCASH_REGTEST_NU7_ONLY=1`). Running `--stack zaino` compiles Zaino from source in Docker using Rust 1.96.0 (~3+ min build). The stack runs with an RPC backend (works against a remote Zebra RPC; direct state-reader mode is not offered in this stack; direct mode exists upstream and is documented only in the spike). This Zaino build uses the `no_tls_use_unencrypted_traffic` feature; gRPC is plain-text; the stack is REGTEST ONLY, bound to `127.0.0.1` on the host (`127.0.0.1:38137`); never expose it or use it for testnet/mainnet.
+3. **Full Stack (Zallet + Lightwalletd)**: [Zallet v0.1.0-beta.5](https://github.com/zcash/zallet/releases/tag/v0.1.0-beta.5) supports `zebra-state` v30 and NU8 (`42e13092`). The full tier runs Zebra `8.0.0` with the internal indexer enabled (`8230`), Zallet (`8182`), and Lightwalletd `v0.7.0` (`39067`) together against the same chain state.
 
 ---
 

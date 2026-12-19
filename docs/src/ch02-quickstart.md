@@ -62,7 +62,7 @@ Transparent:      tmPjvZk15G2tbhjTamFfCygS8yvDPyfYQQR
 
 ## Step 3: Launch Local Regtest Devnet (`--stack lightwalletd`)
 
-To test locally without spending real or testnet funds, launch the isolated regtest environment (powered by Zebra 7.3.0 and lightwalletd). The Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended:
+To test locally without spending real or testnet funds, launch the isolated regtest environment (powered by Zebra 8.0.0 and lightwalletd v0.7.0, with NU8 active at height 5):
 
 ```bash
 npx zcash-dev regtest up --stack lightwalletd
@@ -83,7 +83,7 @@ Output:
 
 ```text
 zcash-regtest-lightwalletd-lightwalletd-1 electriccoinco/lightwalletd 127.0.0.1:39067->9067/tcp, 127.0.0.1:39068->9068/tcp
-zcash-regtest-lightwalletd-zebra-1 zfnd/zebra:7.3.0 127.0.0.1:38080->8080/tcp, 127.0.0.1:39232->18232/tcp
+zcash-regtest-lightwalletd-zebra-1 zfnd/zebra:8.0.0 127.0.0.1:38080->8080/tcp, 127.0.0.1:39232->18232/tcp
 ```
 
 ---
