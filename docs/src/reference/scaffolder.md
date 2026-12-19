@@ -33,7 +33,7 @@ npx create-zcash-app [project-name] [options]
 | `--birthday <height>` | Wallet birthday block height | None (interactive prompt) |
 | `--account-index <index>` | BIP-44 account index | `0` |
 | `--allow-mainnet-key-on-disk` | Explicitly allow writing mainnet private key to disk (dangerous) | None (interactive prompt) |
-| `--docker-compose` | Include pre-configured docker-compose.yml | None (interactive prompt) |
+| `--docker-compose` | Include pre-configured docker-compose.yml (regtest lightwalletd and local testnet/mainnet) | None (interactive prompt) |
 | `--no-docker-compose` | Do not generate docker-compose.yml | None (interactive prompt) |
 
 ## Default Network Endpoints

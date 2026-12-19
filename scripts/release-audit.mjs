@@ -239,25 +239,31 @@ async function main() {
         if (run.status !== 0) continue;
 
         const appDir = path.join(scaffoldRoot, appName);
-        const compose = fs.readFileSync(path.join(appDir, 'docker-compose.yml'), 'utf8');
+        const composePath = path.join(appDir, 'docker-compose.yml');
+        const zebraTomlPath = path.join(appDir, 'zebra.toml');
         const envLocal = fs.readFileSync(path.join(appDir, '.env.local'), 'utf8');
-        const zebraToml = fs.readFileSync(path.join(appDir, 'zebra.toml'), 'utf8');
         const readme = fs.readFileSync(path.join(appDir, 'README.md'), 'utf8');
 
-        assert(compose.includes(STACK_IMAGES.zebra), `scaffold(${stack}) compose missing ${STACK_IMAGES.zebra}`, violations);
-        if (stack !== 'zaino') {
-          assert(compose.includes(STACK_IMAGES.lightwalletd), `scaffold(${stack}) compose missing ${STACK_IMAGES.lightwalletd}`, violations);
-        }
-        if (stack === 'full') {
-          assert(compose.includes(STACK_IMAGES.zallet), `scaffold(${stack}) compose missing ${STACK_IMAGES.zallet}`, violations);
+        if (stack === 'lightwalletd') {
+          assert(fs.existsSync(composePath), 'scaffold(lightwalletd) must generate docker-compose.yml', violations);
+          assert(fs.existsSync(zebraTomlPath), 'scaffold(lightwalletd) must generate zebra.toml', violations);
+          const compose = fs.readFileSync(composePath, 'utf8');
+          const zebraToml = fs.readFileSync(zebraTomlPath, 'utf8');
+          assert(compose.includes(STACK_IMAGES.zebra), `scaffold(lightwalletd) compose missing ${STACK_IMAGES.zebra}`, violations);
+          assert(compose.includes(STACK_IMAGES.lightwalletd), `scaffold(lightwalletd) compose missing ${STACK_IMAGES.lightwalletd}`, violations);
+          assert(compose.includes('-c'), 'scaffold(lightwalletd) compose must pass explicit -c to zebrad', violations);
+          assert(/NU8\s*=\s*5/.test(zebraToml), 'scaffold(lightwalletd) zebra.toml must set NU8 = 5', violations);
+          assert(readme.includes('docker compose up -d'), 'scaffold(lightwalletd) README should mention docker compose up -d', violations);
+        } else {
+          assert(!fs.existsSync(composePath), `scaffold(${stack}) must NOT generate standalone docker-compose.yml`, violations);
+          assert(!fs.existsSync(zebraTomlPath), `scaffold(${stack}) must NOT generate standalone zebra.toml`, violations);
+          assert(!readme.includes('docker compose up -d'), `scaffold(${stack}) README must NOT mention docker compose up -d`, violations);
         }
 
         if (stack === 'zaino') {
           assert(envLocal.includes('ZCASH_REGTEST_NU7_ONLY=1'), 'scaffold(zaino) .env.local must set ZCASH_REGTEST_NU7_ONLY=1', violations);
-          assert(!/NU8\s*=/.test(zebraToml), 'scaffold(zaino) zebra.toml must NOT enable NU8', violations);
         } else {
           assert(!envLocal.includes('ZCASH_REGTEST_NU7_ONLY=1'), `scaffold(${stack}) .env.local must NOT set ZCASH_REGTEST_NU7_ONLY=1`, violations);
-          assert(/NU8\s*=\s*5/.test(zebraToml), `scaffold(${stack}) zebra.toml must set NU8 = 5`, violations);
         }
 
         assert(readme.includes('npx zcash-dev regtest up'), `scaffold(${stack}) README missing "npx zcash-dev regtest up"`, violations);

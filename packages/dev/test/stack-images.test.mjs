@@ -59,18 +59,21 @@ describe('Scaffolded docker-compose image pins match dev stacks', () => {
           { cwd: tempDir, encoding: 'utf8' }
         );
         assert.strictEqual(run.status, 0, `scaffold ${stack} failed: ${run.stderr}`);
-        const compose = fs.readFileSync(path.join(tempDir, name, 'docker-compose.yml'), 'utf8');
-        const images = composeImages(compose);
-        assert.ok(images.includes(expectedZebra), `${stack} compose uses dev zebra pin ${expectedZebra}, got ${images.join(', ')}`);
-        if (stack !== 'zaino') {
+        const composePath = path.join(tempDir, name, 'docker-compose.yml');
+        if (stack === 'lightwalletd') {
+          const compose = fs.readFileSync(composePath, 'utf8');
+          const images = composeImages(compose);
+          assert.ok(images.includes(expectedZebra), `${stack} compose uses dev zebra pin ${expectedZebra}, got ${images.join(', ')}`);
           assert.ok(
             images.includes(expectedLightwalletd),
             `${stack} compose uses dev lightwalletd pin ${expectedLightwalletd}, got ${images.join(', ')}`
           );
-        }
-        if (stack === 'full') {
-          const expectedZallet = extractDevImage('full', 'zallet', 'zodlinc/zallet');
-          assert.ok(images.includes(expectedZallet), `full compose uses dev zallet pin ${expectedZallet}`);
+          assert.ok(
+            compose.includes('command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]'),
+            'lightwalletd compose passes explicit -c /home/zebra/.config/zebrad.toml'
+          );
+        } else {
+          assert.strictEqual(fs.existsSync(composePath), false, `${stack} does not generate standalone docker-compose.yml`);
         }
       }
     } finally {
