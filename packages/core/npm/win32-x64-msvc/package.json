@@ -1,6 +1,6 @@
 {
   "name": "@zcash-app/core-win32-x64-msvc",
-  "version": "0.1.0-alpha.11",
+  "version": "0.1.0-alpha.12",
   "cpu": [
     "x64"
   ],
