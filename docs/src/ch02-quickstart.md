@@ -1,9 +1,9 @@
 # Chapter 2: Quickstart
 
-In this quickstart, you will scaffold a new shielded Zcash application, initialize an isolated local NU7 regtest devnet, fund an account, run the application, and simulate your first shielded payment.
+In this quickstart, you will scaffold a new shielded Zcash application, initialize an isolated local NU8 regtest devnet, fund an account, run the application, and simulate your first shielded payment.
 
 > [!NOTE]
-> The commands below need create-zcash-app / zcash-dev 0.1.0-alpha.11 or later (alpha.11 is the current release, featuring NU8 support, the `zcash_client_sqlite 0.24.0` wallet database, NU8-by-default regtest on `lightwalletd`/`full`, hardened `send()` amount validation, `address`, `balance`, and `send` commands).
+> The commands below need create-zcash-app / zcash-dev 0.1.0-alpha.12 or later (alpha.12 is the current release, featuring NU8 support, the `zcash_client_sqlite 0.24.0` wallet database, NU8-by-default regtest on `lightwalletd`/`full`, hardened `send()` amount validation, `address`, `balance`, and `send` commands).
 
 ## Prerequisites
 
