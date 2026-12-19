@@ -35,7 +35,7 @@ services:
 
   zallet:
     # zodlinc/zallet:v0.1.0-beta.5 (digest sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f)
-    image: ${ZALLET_IMAGE:-zodlinc/zallet@sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f}
+    image: ${ZALLET_IMAGE:-zodlinc/zallet:v0.1.0-beta.5@sha256:ce428eca88150be8f658c03c94614a4f6ce73fe60607ba438bbcdaecba11bb5f}
     user: "0:0"
     tmpfs:
       - /tmp

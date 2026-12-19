@@ -1,0 +1,23 @@
+# Stale-string allowlist for scripts/release-audit.mjs
+#
+# Format:
+#   DIR:<path-prefix> | <reason>
+#     Whole-file/directory exemption (ONLY for immutable history/records).
+#   LINE:<relpath> | <substring-on-that-exact-line> | <reason>
+#     Line-level exemption: only lines in <relpath> containing <substring> are exempt.
+
+# Immutable history / records
+DIR:CHANGELOG.md | Historical release notes for past alpha versions (immutable history)
+DIR:docs/dev/ | Historical engineering spikes, migration plans, and audit reports (immutable history)
+DIR:packages/core/tests/logs/ | Immutable historical test and trial logs tracked in MANIFEST
+DIR:packages/dev/docker/spikes/ | Historical Docker spike READMEs (immutable history)
+
+# Line-level exemptions in active docs
+LINE:README.md | upgrading from `beta.4` to `beta.5` | Historical upgrade note explaining why Zallet moved from beta.4 to beta.5
+LINE:docs/src/ch03-concepts.md | Mainnet node operators must run [Zebra 7.0.0] | Historical NU7 mainnet activation requirement (Nov 2026)
+LINE:docs/src/known-issues.md | replacing `beta.4` (which failed on Zebra `8.0.0` | Historical explanation of why Zallet beta.4 was replaced by beta.5
+LINE:docs/src/guides/requirements-and-data-use.md | Stack versions: **Zebra 7.3.0**, **lightwalletd v0.6.3** | Historical 2026-12-16 measurement baseline header
+LINE:docs/src/guides/requirements-and-data-use.md | Historical Snapshot | Historical snapshot disclaimer noting 2026-12-16 measurements on Zebra 7.3.0 / Zallet v0.1.0-beta.4
+LINE:docs/src/guides/requirements-and-data-use.md | Zebra 7.3.0: 332MB; lightwalletd v0.6.3: 109MB | Historical 2026-12-16 lightwalletd stack measurement row
+LINE:docs/src/guides/requirements-and-data-use.md | Zebra 7.3.0: 332MB; Zaino | Historical 2026-12-16 zaino stack measurement row
+LINE:docs/src/guides/requirements-and-data-use.md | Zebra 7.3.0: 332MB; lightwalletd v0.6.3: 109MB; Zallet | Historical 2026-12-16 full stack measurement row

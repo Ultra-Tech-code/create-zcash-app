@@ -52,10 +52,10 @@ Error: Invalid consensus branch ID: expected 0xc2d6d0b4 (NU6), got 0x77190ad9 (N
 ```
 
 ### Cause
-Legacy Z3 regtest stacks configured for Network Upgrade 6 (NU6 / NU6.3) have been removed in 0.1.0-alpha.5. All active regtest tiers now follow the canonical NU7 consensus branch ID (`0x77190ad9`) activating at block 2.
+Legacy Z3 regtest stacks configured for Network Upgrade 6 (NU6 / NU6.3) have been removed in 0.1.0-alpha.5. Active `lightwalletd` and `full` regtest tiers default to NU8 (`0x42e13092`) at block 5 (`--nu7` opt-out), while `zaino` remains NU7-only (`0x77190ad9`).
 
 ### Solution
-- **Use the Default Lightwalletd Stack**: Run `zcash-dev regtest up --stack lightwalletd`, which runs Zebra 7.3.0 + Lightwalletd with NU7 active at block 2. The Zebra 7.3.0 pin is for regtest/local stacks only and is not a mainnet node recommendation; the mainnet Zebra 7.x support window has ended.
+- **Use the Default Lightwalletd Stack**: Run `zcash-dev regtest up --stack lightwalletd`, which runs Zebra `8.0.0` + Lightwalletd `v0.7.0` with NU8 (`0x42e13092`) active at block 5 (`--nu7` opt-out available).
 - **Fund Accounts via CLI**: Use `zcash-dev fund <address>` (which builds and mines transactions directly using the TypeScript SDK miner send pipeline).
 - **Consult Known Issues**: See [known-issues.md](../known-issues.md) for a full matrix of stack compatibility.
 - **Upgrader Instructions**: When upgrading from older alpha releases, run `zcash-dev regtest wipe --yes` and delete old regtest SQLite wallet databases (e.g. `~/.zcash-app/dashboard/` or project cache directories) because stacks, ports, volumes, and chain state changed. Pre-0.1.0-alpha.8 wallet databases are rejected on open with a `[LEGACY_WALLET_DB]` error and are left untouched on disk; old chain blocks cannot be reused.

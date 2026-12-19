@@ -4,6 +4,9 @@ This guide explains what changes when you move from local regtest to public test
 
 Measurements below were taken on **2026-12-16** on an **Apple M3 Pro (arm64)** running **macOS Darwin 27.2.0**. Docker version: **29.9.3**. Stack versions: **Zebra 7.3.0**, **lightwalletd v0.6.3**, **Zallet `zodlinc/zallet@sha256:682ba6f9a9931ac25f6a2eb2218f39e0bf5295c3cbe4d8dfa3fc275c34559506`**, and local **Zaino `nu7-aaf8122a`**.
 
+> [!NOTE]
+> **Historical Snapshot**: These measurements were captured on the 2026-12-16 stack pins (`Zebra 7.3.0`, `lightwalletd v0.6.3`, `Zallet v0.1.0-beta.4`) and have not been re-measured on the current `Zebra 8.0.0` / `lightwalletd v0.7.0` / `Zallet v0.1.0-beta.5` pins.
+
 ## 1. Moving from regtest to testnet
 
 ### What changes

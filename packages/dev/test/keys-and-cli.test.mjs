@@ -1000,9 +1000,11 @@ describe('Private-Key & RPC Configuration (create-zcash-app & zcash-dev)', () =>
       assert.strictEqual(zainoConfig.endpoint, '127.0.0.1:38137');
       assert.strictEqual(zainoConfig.zebraRpc, 'http://127.0.0.1:39232');
 
-      const zainoCompose = fs.readFileSync(path.join(zainoDir, 'docker-compose.yml'), 'utf8');
-      assert.ok(zainoCompose.includes('zaino'));
-      assert.ok(zainoCompose.includes('38137:8137'));
+      assert.strictEqual(fs.existsSync(path.join(zainoDir, 'docker-compose.yml')), false);
+      assert.strictEqual(fs.existsSync(path.join(zainoDir, 'zebra.toml')), false);
+      const zainoReadme = fs.readFileSync(path.join(zainoDir, 'README.md'), 'utf8');
+      assert.ok(zainoReadme.includes('npx zcash-dev regtest up --stack zaino'));
+      assert.ok(!zainoReadme.includes('docker compose up -d'));
 
       // 15c. Full stack
       const runFull = spawnSync(
@@ -1031,10 +1033,11 @@ describe('Private-Key & RPC Configuration (create-zcash-app & zcash-dev)', () =>
       assert.strictEqual(fullConfig.endpoint, '127.0.0.1:39067');
       assert.strictEqual(fullConfig.zebraRpc, 'http://127.0.0.1:39232');
 
-      const fullCompose = fs.readFileSync(path.join(fullDir, 'docker-compose.yml'), 'utf8');
-      assert.ok(fullCompose.includes('zallet'));
-      assert.ok(fullCompose.includes('8182:28232'));
-      assert.ok(fullCompose.includes('39067:9067'));
+      assert.strictEqual(fs.existsSync(path.join(fullDir, 'docker-compose.yml')), false);
+      assert.strictEqual(fs.existsSync(path.join(fullDir, 'zebra.toml')), false);
+      const fullReadme = fs.readFileSync(path.join(fullDir, 'README.md'), 'utf8');
+      assert.ok(fullReadme.includes('npx zcash-dev regtest up --stack full'));
+      assert.ok(!fullReadme.includes('docker compose up -d'));
 
       // 15d. Legacy Z3 rejection
       const runZ3 = spawnSync(
@@ -1264,7 +1267,7 @@ exit 0
       { mode: 0o755 }
     );
 
-    const scriptPath = path.resolve(__dirname, '../docker/regtest-nu7/regtest-init.sh');
+    const scriptPath = path.resolve(__dirname, '../docker/stacks/lightwalletd/regtest-init.sh');
 
     // 18a: Generate fails twice, then works -> retries and succeeds
     const stateFile = path.join(tmpDir, 'count.txt');

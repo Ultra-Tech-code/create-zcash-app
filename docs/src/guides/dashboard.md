@@ -101,9 +101,9 @@ The dashboard provides pre-configured network configurations defined in [`packag
 
 | Preset ID | Label | Network | Endpoint | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `regtest-lightwalletd` | Regtest - Lightwalletd | `regtest` | `127.0.0.1:39067` | Tier 1: Zebra 7.0.0 + Lightwalletd with NU7 active at block 2 |
-| `regtest-zaino` | Regtest - Zaino | `regtest` | `127.0.0.1:38137` | Tier 2: Zebra 7.0.0 + Zaino feat/nu7 (built from source) |
-| `regtest-full` | Regtest - Full Stack | `regtest` | `127.0.0.1:39067` | Tier 3: Zebra 7.0.0 indexer + Zallet beta.4 (:8182) + Lightwalletd |
+| `regtest-lightwalletd` | Regtest - Lightwalletd | `regtest` | `127.0.0.1:39067` | Tier 1: Zebra 8.0.0 + Lightwalletd v0.7.0 with NU8 (`0x42e13092`) active at block 5 |
+| `regtest-zaino` | Regtest - Zaino | `regtest` | `127.0.0.1:38137` | Tier 2: Zebra 8.0.0 + Zaino (NU7-only `0x77190ad9`; cannot parse NU8 yet) |
+| `regtest-full` | Regtest - Full Stack | `regtest` | `127.0.0.1:39067` | Tier 3: Zebra 8.0.0 + Zallet v0.1.0-beta.5 (:8182) + Lightwalletd v0.7.0 (:39067) |
 | `testnet` | Testnet | `testnet` | `testnet.zec.rocks:443` | Public Lightwalletd on Zcash testnet |
 | `testnet-local`| Testnet - local | `testnet` | `127.0.0.1:39167` | Local lightwalletd connected to local testnet Zebra node |
 | `mainnet` | Mainnet | `mainnet` | `zec.rocks:443` | Public Lightwalletd on Zcash mainnet (strictly watch-only) |

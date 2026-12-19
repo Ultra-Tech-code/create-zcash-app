@@ -197,6 +197,11 @@ jobs:
       - name: Checkout example tests
         run: pnpm --filter example-checkout test
 
+      - name: Build dashboard and run release audit
+        run: |
+          pnpm --filter @zcash-app/dashboard build
+          node scripts/release-audit.mjs
+
       - name: Install pinned mdBook (v0.5.4), mdbook-linkcheck2 (v0.13.0) & mdbook-mermaid (v0.17.1)
         run: |
           MDBOOK_VERSION="v0.5.4"
@@ -317,5 +322,81 @@ jobs:
       - name: Teardown regtest containers
         if: always()
         run: node packages/dev/dist/cli.js regtest down --stack lightwalletd || true
+
+  scaffold-compose-e2e:
+    name: scaffolded docker-compose e2e (lightwalletd NU8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 11.5.3
+          run_install: false
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies & build packages
+        run: |
+          pnpm install
+          pnpm --filter @zcash-app/core run build --target x86_64-unknown-linux-gnu
+          pnpm --filter @zcash-app/sdk build
+          pnpm --filter create-zcash-app build
+          pnpm --filter zcash-dev build
+
+      - name: Scaffold lightwalletd project, boot docker compose, mine, and assert NU8 branch
+        run: |
+          SCAFFOLD_DIR="$(mktemp -d)"
+          echo "SCAFFOLD_DIR=$SCAFFOLD_DIR" >> "$GITHUB_ENV"
+          node packages/cli/dist/index.js "$SCAFFOLD_DIR/app-lwd" \
+            --network regtest \
+            --regtest-stack lightwalletd \
+            --key-source generate \
+            --docker-compose
+          cd "$SCAFFOLD_DIR/app-lwd"
+          docker compose up -d
+          for i in $(seq 1 30); do
+            if curl -sf -X POST -H 'Content-Type: application/json' \
+              -d '{"jsonrpc":"2.0","method":"getblockchaininfo","params":[],"id":1}' \
+              http://127.0.0.1:39232 >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          node "$GITHUB_WORKSPACE/packages/dev/dist/cli.js" mine 10
+          node -e '
+            (async () => {
+              const assert = (await import("node:assert/strict")).default;
+              const resp = await fetch("http://127.0.0.1:39232", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getblockchaininfo", params: [] }),
+              });
+              const info = (await resp.json()).result;
+              assert.equal(info.consensus.chaintip, "42e13092", `expected chaintip 42e13092, got ${info.consensus.chaintip}`);
+              assert.equal(info.upgrades["42e13092"].status, "active", "expected NU8 active");
+              const { createClient } = await import(process.env.GITHUB_WORKSPACE + "/packages/sdk/dist/client.js");
+              const client = createClient({ endpoint: "http://127.0.0.1:39067", network: "regtest" });
+              const lwd = await client.getInfo();
+              assert.equal(lwd.consensusBranchId, "42e13092", `expected GetLightdInfo branch 42e13092, got ${lwd.consensusBranchId}`);
+              await client.close();
+              console.log("✅ Scaffolded lightwalletd compose verified: chaintip=42e13092, GetLightdInfo=42e13092");
+            })().catch((err) => { console.error(err); process.exit(1); });
+          '
+
+      - name: Teardown scaffolded compose containers
+        if: always()
+        run: |
+          if [ -n "${SCAFFOLD_DIR:-}" ] && [ -d "$SCAFFOLD_DIR/app-lwd" ]; then
+            cd "$SCAFFOLD_DIR/app-lwd" && docker compose down -v || true
+            rm -rf "$SCAFFOLD_DIR"
+          fi
 
 

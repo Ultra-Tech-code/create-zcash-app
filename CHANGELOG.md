@@ -4,6 +4,24 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] - 2026-12-19
+
+### Added
+- **Automated release audit (`scripts/release-audit.mjs`), line-level allowlist (`docs/dev/stale-allowlist.txt`), and release checklist (`docs/dev/release-checklist.md`).** Packs all 10 publishable packages into a temporary directory, scans tarball contents (including `.next` bundles), `docs/src/`, and `README.md` against line-level allowlist entries for stale Zebra/Zallet/NU7/alpha-version strings, scaffolds `lightwalletd`, `zaino`, `full`, and `testnet` watch-only apps from the packed CLI tarball, and verifies `NETWORK_CHOICES` and `REGTEST_STACK_CHOICES` against `STACK_VERSIONS`. Wired into `scripts/verify.sh` and `.github/workflows/ci.yml`.
+- **CI `scaffold-compose-e2e` job.** Scaffolds a `lightwalletd` app, boots `docker compose up -d`, mines past NU8 activation, and asserts `consensus.chaintip` and `GetLightdInfo` both report `42e13092`.
+- **CLI menu label regression test.** Added `packages/dev/test/stack-images.test.mjs` assertion verifying `NETWORK_CHOICES` and `REGTEST_STACK_CHOICES` derive from `STACK_VERSIONS` without stale `7.0.0`/`beta.4`/`ZIP 259`/`NU7 standalone` text.
+
+### Changed
+- **Scoped standalone scaffolded `docker-compose.yml` + `zebra.toml` generation to `lightwalletd` (and local `testnet`/`mainnet`)** with explicit `command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]` and `NU8 = 5`. Removed unprovable standalone `docker-compose.yml` generation for `zaino` (`zingodevops/zainod:latest` lacks arm64 manifest and `feat/nu7` build) and `full` (Zallet requires `zallet.toml`, shared `zebra-data`, and keystore initialization), pointing both to `npx zcash-dev regtest up --stack <stack>` in the scaffolded `README.md`.
+- **Updated `packages/cli` menu labels, `packages/dashboard` stack descriptions and Explorer subtitle, and `docs/src/` chapters** to match the shipped `Zebra 8.0.0`, `lightwalletd v0.7.0`, `Zallet v0.1.0-beta.5`, and NU8-by-default regtest pins.
+
+### Removed
+- **Removed unreachable legacy `packages/dev/docker/regtest-nu7/` stack directory** and its fallback in `packages/dev/src/cli.ts`.
+
+### Fixed
+- **Aligned `packages/dev/docker/stacks/full/docker-compose.yml` Zallet image reference** to include the `:v0.1.0-beta.5` tag alongside its `sha256:ce428eca...` digest.
+- **Fixed `stackLabel` fallback in `packages/cli/src/index.ts`** from `'nu7'` to `'lightwalletd'`.
+
 ## [0.1.0-alpha.11] - 2026-12-18
 
 ### Added

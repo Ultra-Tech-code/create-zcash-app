@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { STACK_IMAGES } from '../../cli/dist/index.js';
+import { STACK_IMAGES, STACK_VERSIONS, NETWORK_CHOICES, REGTEST_STACK_CHOICES } from '../../cli/dist/index.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,22 +59,45 @@ describe('Scaffolded docker-compose image pins match dev stacks', () => {
           { cwd: tempDir, encoding: 'utf8' }
         );
         assert.strictEqual(run.status, 0, `scaffold ${stack} failed: ${run.stderr}`);
-        const compose = fs.readFileSync(path.join(tempDir, name, 'docker-compose.yml'), 'utf8');
-        const images = composeImages(compose);
-        assert.ok(images.includes(expectedZebra), `${stack} compose uses dev zebra pin ${expectedZebra}, got ${images.join(', ')}`);
-        if (stack !== 'zaino') {
+        const composePath = path.join(tempDir, name, 'docker-compose.yml');
+        if (stack === 'lightwalletd') {
+          const compose = fs.readFileSync(composePath, 'utf8');
+          const images = composeImages(compose);
+          assert.ok(images.includes(expectedZebra), `${stack} compose uses dev zebra pin ${expectedZebra}, got ${images.join(', ')}`);
           assert.ok(
             images.includes(expectedLightwalletd),
             `${stack} compose uses dev lightwalletd pin ${expectedLightwalletd}, got ${images.join(', ')}`
           );
-        }
-        if (stack === 'full') {
-          const expectedZallet = extractDevImage('full', 'zallet', 'zodlinc/zallet');
-          assert.ok(images.includes(expectedZallet), `full compose uses dev zallet pin ${expectedZallet}`);
+          assert.ok(
+            compose.includes('command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]'),
+            'lightwalletd compose passes explicit -c /home/zebra/.config/zebrad.toml'
+          );
+        } else {
+          assert.strictEqual(fs.existsSync(composePath), false, `${stack} does not generate standalone docker-compose.yml`);
         }
       }
     } finally {
       fs.rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it('derives menu labels from STACK_VERSIONS with no stale Zebra 7/beta.4/ZIP 259 strings', () => {
+    const netText = NETWORK_CHOICES.map((c) => `${c.title} ${c.description ?? ''}`).join('\n');
+    const stackText = REGTEST_STACK_CHOICES.map((c) => `${c.title} ${c.description ?? ''}`).join('\n');
+    const allText = `${netText}\n${stackText}`;
+
+    assert.ok(netText.includes('NU8'), 'regtest network choice mentions NU8');
+    assert.ok(stackText.includes(STACK_VERSIONS.zebra), `stack labels include Zebra ${STACK_VERSIONS.zebra}`);
+    assert.ok(
+      stackText.includes(STACK_VERSIONS.lightwalletd),
+      `stack labels include lightwalletd ${STACK_VERSIONS.lightwalletd}`
+    );
+    assert.ok(stackText.includes(STACK_VERSIONS.zallet), `stack labels include Zallet ${STACK_VERSIONS.zallet}`);
+    assert.ok(stackText.includes('0x42e13092'), 'stack labels include NU8 branch id 0x42e13092');
+    assert.ok(stackText.includes('0x77190ad9'), 'stack labels include Zaino NU7 branch id 0x77190ad9');
+
+    for (const stale of ['7.0.0', 'beta.4', 'ZIP 259', 'NU7 standalone']) {
+      assert.ok(!allText.includes(stale), `menu labels must not contain stale text: ${stale}`);
     }
   });
 });

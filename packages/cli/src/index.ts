@@ -5,9 +5,9 @@ import fs from 'fs';
 import path from 'path';
 import { generateMnemonic, validateMnemonic, BIP39_WORDLIST } from './bip39';
 import { redactSecretUrl } from './redact';
-import { STACK_IMAGES } from './stack-images';
+import { STACK_IMAGES, STACK_VERSIONS, NETWORK_CHOICES, REGTEST_STACK_CHOICES } from './stack-images';
 
-export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST, STACK_IMAGES };
+export { redactSecretUrl, validateMnemonic, BIP39_WORDLIST, STACK_IMAGES, STACK_VERSIONS, NETWORK_CHOICES, REGTEST_STACK_CHOICES };
 
 export const REMOTE_ENDPOINTS = {
   regtest: '127.0.0.1:39067',
@@ -226,7 +226,7 @@ program
   .option('--birthday <height>', 'Wallet birthday block height')
   .option('--account-index <index>', 'BIP-44 account index', '0')
   .option('--allow-mainnet-key-on-disk', 'Explicitly allow writing mainnet private key to disk (dangerous)')
-  .option('--docker-compose', 'Include pre-configured docker-compose.yml')
+  .option('--docker-compose', 'Include pre-configured docker-compose.yml (regtest lightwalletd and local testnet/mainnet)')
   .option('--no-docker-compose', 'Do not generate docker-compose.yml')
   .action(async (projectNameArg, options) => {
     let projectName = projectNameArg;
@@ -260,20 +260,7 @@ program
         type: 'select',
         name: 'network',
         message: 'Which Zcash network do you want to start with?',
-        choices: [
-          {
-            title: '🟢 regtest (Default - NU7 standalone chain, instant mining & faucet)',
-            value: 'regtest',
-          },
-          {
-            title: '🔵 testnet (Public staging with testnet ZEC/TAZ)',
-            value: 'testnet',
-          },
-          {
-            title: '🟠 mainnet (⚠️ Experimental - production with real ZEC)',
-            value: 'mainnet',
-          },
-        ],
+        choices: [...NETWORK_CHOICES],
         initial: 0,
       });
       network = netResponse.network;
@@ -298,20 +285,7 @@ program
             type: 'select',
             name: 'stack',
             message: 'Which regtest stack do you want to use?',
-            choices: [
-              {
-                title: '⚡ Lightwalletd (Default — Zebra 7.0.0 + lightwalletd, ZIP 259 branch 0x77190ad9)',
-                value: 'lightwalletd',
-              },
-              {
-                title: '🧪 Zaino (Experimental RPC backend — Zebra 7.0.0 + Zaino feat/nu7, gRPC :38137; direct mode not offered in this stack; unencrypted regtest-only)',
-                value: 'zaino',
-              },
-              {
-                title: '🏛️  Full (Zebra 7.0.0 indexer + Zallet beta.4 + lightwalletd)',
-                value: 'full',
-              },
-            ],
+            choices: [...REGTEST_STACK_CHOICES],
             initial: 0,
           });
           regtestStack = stackResponse.stack || 'lightwalletd';
@@ -492,13 +466,21 @@ program
       }
     }
 
-    // 5. Prompt for Docker Compose if local
+    // 5. Prompt for Docker Compose if local (on regtest, only lightwalletd has a standalone compose)
     let generateDockerCompose = false;
+    const supportsStandaloneCompose = network !== 'regtest' || regtestStack === 'lightwalletd';
     if (connectionMode === 'local') {
-      if (typeof options.dockerCompose === 'boolean') {
+      if (!supportsStandaloneCompose) {
+        if (options.dockerCompose === true) {
+          console.log(
+            `Note: ${regtestStack} regtest stack is managed via \`npx zcash-dev regtest up --stack ${regtestStack}\` (standalone docker-compose.yml is only generated for lightwalletd).`
+          );
+        }
+        generateDockerCompose = false;
+      } else if (typeof options.dockerCompose === 'boolean') {
         generateDockerCompose = options.dockerCompose;
       } else if (process.stdin.isTTY) {
-        const stackLabel = network === 'regtest' ? `${regtestStack || 'nu7'} stack` : network;
+        const stackLabel = network === 'regtest' ? `${regtestStack || 'lightwalletd'} stack` : network;
         const dockerResponse = await prompts({
           type: 'confirm',
           name: 'compose',
@@ -610,91 +592,46 @@ program
     );
     writtenFiles.push('zcash.config.json');
 
-    // 11. Optionally generate docker-compose.yml for local node
+    // 11. Optionally generate docker-compose.yml (and regtest zebra.toml for lightwalletd)
     if (generateDockerCompose) {
       let composeContent = '';
       if (network === 'regtest') {
-        if (regtestStack === 'zaino') {
-          composeContent = `services:
-  zebra:
-    image: ${STACK_IMAGES.zebra}
-    restart: unless-stopped
-    ports:
-      - "39232:18232"
-      - "38080:8080"
-    environment:
-      - ZEBRA_NETWORK__NETWORK=Regtest
-      - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
-      - ZEBRA_RPC__ENABLE_COOKIE_AUTH=false
-      - ZEBRA_HEALTH__LISTEN_ADDR=0.0.0.0:8080
-      - ZEBRA_HEALTH__MIN_CONNECTED_PEERS=0
-      - ZEBRA_HEALTH__ENFORCE_ON_TEST_NETWORKS=false
-      - ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND=2
+        const zebraTomlContent = `# Zebra regtest configuration (lightwalletd stack).
+[network]
+network = "Regtest"
 
-  zaino:
-    image: ${STACK_IMAGES.zainoStack}
-    restart: unless-stopped
-    depends_on:
-      - zebra
-    ports:
-      - "38137:8137"
-    environment:
-      - ZAINO_ZEBRA_RPC=http://zebra:18232
+[network.testnet_parameters.activation_heights]
+BeforeOverwinter = 1
+Overwinter = 1
+Sapling = 1
+Blossom = 1
+Heartwood = 1
+Canopy = 1
+NU5 = 2
+NU6 = 2
+"NU6.1" = 2
+"NU6.2" = 2
+"NU6.3" = 2
+NU7 = 2
+NU8 = 5
+
+[mining]
+miner_address = "uregtest1cjtspq0p660zrmhwn8uhzugwpxwyxh3g0yznk885y808v34flmv4fzvdrx5ztsk480lrfkzmx7v0hlhttvtqhdyvc9wwq2qtk84nq20qr3qxtpmcy3tmk6365ey3e5hc48zq3g6spcqlx28j9xzq4lkmhl8d2zt99svv8vtdm9qx3lgn69xjpgwpp605tqffvaygl9kzhcc8ckt306k"
+miner_memo = "regtest"
 `;
-        } else if (regtestStack === 'full') {
-          composeContent = `services:
+        fs.writeFileSync(path.join(targetDir, 'zebra.toml'), zebraTomlContent);
+        writtenFiles.push('zebra.toml');
+
+        composeContent = `services:
   zebra:
     image: ${STACK_IMAGES.zebra}
-    restart: unless-stopped
-    ports:
-      - "39232:18232"
-      - "8230:8230"
-      - "38080:8080"
-    environment:
-      - ZEBRA_NETWORK__NETWORK=Regtest
-      - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
-      - ZEBRA_RPC__INDEXER_LISTEN_ADDR=0.0.0.0:8230
-      - ZEBRA_RPC__ENABLE_COOKIE_AUTH=false
-      - ZEBRA_HEALTH__LISTEN_ADDR=0.0.0.0:8080
-      - ZEBRA_HEALTH__MIN_CONNECTED_PEERS=0
-      - ZEBRA_HEALTH__ENFORCE_ON_TEST_NETWORKS=false
-      - ZEBRA_HEALTH__READY_MAX_BLOCKS_BEHIND=2
-
-  zallet:
-    image: ${STACK_IMAGES.zallet}
-    restart: unless-stopped
-    depends_on:
-      - zebra
-    ports:
-      - "8182:28232"
-
-  lightwalletd:
-    image: ${STACK_IMAGES.lightwalletd}
-    restart: unless-stopped
-    depends_on:
-      - zebra
-    ports:
-      - "39067:9067"
-      - "39068:9068"
-    command:
-      - --no-tls-very-insecure
-      - --grpc-bind-addr=0.0.0.0:9067
-      - --http-bind-addr=0.0.0.0:9068
-      - --rpchost=zebra
-      - --rpcport=18232
-      - --rpcuser=zebra
-      - --rpcpassword=zebra
-      - --no-backend-check
-`;
-        } else {
-          // default: lightwalletd
-          composeContent = `services:
-  zebra:
-    image: ${STACK_IMAGES.zebra}
+    command: ["zebrad", "-c", "/home/zebra/.config/zebrad.toml", "start"]
     restart: unless-stopped
     ports:
       - "39232:18232"
       - "38080:8080"
+    volumes:
+      - ./zebra.toml:/home/zebra/.config/zebrad.toml:ro
     environment:
       - ZEBRA_NETWORK__NETWORK=Regtest
       - ZEBRA_RPC__LISTEN_ADDR=0.0.0.0:18232
@@ -722,7 +659,6 @@ program
       - --rpcpassword=zebra
       - --no-backend-check
 `;
-        }
       } else {
         composeContent = `services:
   zebra:
@@ -787,13 +723,23 @@ Configuration is managed via environment variables in \`.env.local\` (local over
 ## Getting Started
 
 ${
-  generateDockerCompose
+  network === 'regtest'
     ? `1. **Start the local devnet stack**:
+   \`\`\`bash
+   npx zcash-dev regtest up${regtestStack && regtestStack !== 'lightwalletd' ? ` --stack ${regtestStack}` : ''}
+   \`\`\`${
+     generateDockerCompose
+       ? `\n   *(Or run \`docker compose up -d && npx zcash-dev mine 110\` using the included \`zebra.toml\`.)*`
+       : ''
+   }
+`
+    : generateDockerCompose
+      ? `1. **Start the local node**:
    \`\`\`bash
    docker compose up -d
    \`\`\`
 `
-    : `1. **Connected to ${connectionMode} indexer**: \`${redactSecretUrl(endpoint)}\`
+      : `1. **Connected to ${connectionMode} indexer**: \`${redactSecretUrl(endpoint)}\`
 `
 }
 2. **Install and run your shielded application**:
