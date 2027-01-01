@@ -20,6 +20,7 @@ export function resolveRegtestAccountSelection(opts: {
   requestedIndex?: number;
   hasProjectMnemonic: boolean;
   projectAccountIndex?: number;
+  projectNetwork?: string | null;
 }): RegtestAccountSelection {
   const fixtureIndex = Number.isInteger(opts.requestedIndex) && (opts.requestedIndex as number) >= 0
     ? (opts.requestedIndex as number)
@@ -27,9 +28,11 @@ export function resolveRegtestAccountSelection(opts: {
   const projectIndex = Number.isInteger(opts.projectAccountIndex) && (opts.projectAccountIndex as number) >= 0
     ? (opts.projectAccountIndex as number)
     : 0;
+  const projectNet = (opts.projectNetwork || 'regtest').trim().toLowerCase();
+  const allowProjectAccount = opts.hasProjectMnemonic && projectNet === 'regtest';
 
   const availableAccounts: AccountOption[] = [];
-  if (opts.hasProjectMnemonic) {
+  if (allowProjectAccount) {
     availableAccounts.push({
       id: 'project',
       source: 'project',
@@ -47,7 +50,7 @@ export function resolveRegtestAccountSelection(opts: {
   }
 
   const req = (opts.requestedSource || 'auto').trim().toLowerCase();
-  const useProject = opts.hasProjectMnemonic && (req === 'project' || req === 'auto');
+  const useProject = allowProjectAccount && (req === 'project' || req === 'auto');
 
   if (useProject) {
     return {
@@ -63,7 +66,7 @@ export function resolveRegtestAccountSelection(opts: {
     source: 'fixture',
     index: fixtureIndex,
     label: `Fixture account ${fixtureIndex} (public test key)`,
-    hasProjectAccount: opts.hasProjectMnemonic,
+    hasProjectAccount: allowProjectAccount,
     availableAccounts,
   };
 }

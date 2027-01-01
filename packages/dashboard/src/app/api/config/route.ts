@@ -27,12 +27,13 @@ function derivePresetFromConfig(data: { network?: string; regtestStack?: string;
 export async function GET() {
   const rootDir = process.env.ZCASH_PROJECT_DIR || process.cwd();
   const configPath = path.resolve(rootDir, 'zcash.config.json');
-  const hasProjectMnemonic = Boolean(process.env.ZCASH_MNEMONIC?.trim());
 
   if (fs.existsSync(configPath)) {
     try {
       const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
       const preset = derivePresetFromConfig(data);
+      const projectNetwork = (data.network || process.env.ZCASH_NETWORK || 'regtest').trim().toLowerCase();
+      const hasProjectMnemonic = projectNetwork === 'regtest' && Boolean(process.env.ZCASH_MNEMONIC?.trim());
       return NextResponse.json({
         success: true,
         config: { ...data, preset, hasProjectMnemonic },
@@ -45,6 +46,7 @@ export async function GET() {
     process.env.ZCASH_ENDPOINT ||
     (network === 'regtest' ? '127.0.0.1:39067' : 'testnet.zec.rocks:443');
   const preset = derivePresetFromConfig({ network, endpoint });
+  const hasProjectMnemonic = network.trim().toLowerCase() === 'regtest' && Boolean(process.env.ZCASH_MNEMONIC?.trim());
 
   return NextResponse.json({
     success: true,

@@ -75,10 +75,25 @@ describe('Dashboard regtest account selection', () => {
       requestedSource: 'auto',
       requestedIndex: 0,
       hasProjectMnemonic: false,
+      projectNetwork: 'regtest',
     });
     assert.strictEqual(sel.source, 'fixture');
     assert.strictEqual(sel.index, 0);
     assert.strictEqual(sel.hasProjectAccount, false);
     assert.strictEqual(sel.availableAccounts.length, 3);
+  });
+
+  it('never offers or uses project mnemonic for mainnet or testnet projects', () => {
+    for (const projectNetwork of ['mainnet', 'testnet']) {
+      const sel = resolveRegtestAccountSelection({
+        requestedSource: 'project',
+        requestedIndex: 0,
+        hasProjectMnemonic: true,
+        projectNetwork,
+      });
+      assert.strictEqual(sel.source, 'fixture', `${projectNetwork} must not use project account`);
+      assert.strictEqual(sel.hasProjectAccount, false, `${projectNetwork} hasProjectAccount must be false`);
+      assert.strictEqual(sel.availableAccounts.length, 3, `${projectNetwork} must only list fixture accounts`);
+    }
   });
 });
