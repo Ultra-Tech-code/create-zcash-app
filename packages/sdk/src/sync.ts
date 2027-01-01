@@ -11,6 +11,22 @@ import { decryptTransaction } from './decrypted-tx.js';
 
 export { decodeIronwoodFrontierRoot };
 
+export class ChainResetError extends Error {
+  readonly code = 'REGTEST_CHAIN_RESET';
+  readonly walletHeight: number;
+  readonly chainTip: number;
+
+  constructor(walletHeight: number, chainTip: number, detail?: string) {
+    const suffix = detail ? ` (${detail})` : '';
+    super(
+      `[REGTEST_CHAIN_RESET] Wallet database is synced to a previous regtest chain (wallet height=${walletHeight}, chain tip=${chainTip})${suffix}. Your existing database file has not been modified or deleted. Delete the stale wallet DB file (along with any -wal and -shm files) and re-run sync to rebuild from the new regtest chain.`
+    );
+    this.name = 'ChainResetError';
+    this.walletHeight = walletHeight;
+    this.chainTip = chainTip;
+  }
+}
+
 export interface CheckpointVerification {
   height: number;
   expectedRootHex?: string;
@@ -176,6 +192,34 @@ export async function syncWallet(
   const startTime = Date.now();
   let totalBlocksFetched = 0;
   const checkpointResults: CheckpointResult[] = [];
+
+  if (client.config.network === 'regtest' && initialSummary.lastScannedHeight > 0 && !options.startHeight && !options.endHeight) {
+    if (initialSummary.lastScannedHeight > tipHeight) {
+      throw new ChainResetError(initialSummary.lastScannedHeight, tipHeight, 'chain tip shrank after regtest wipe');
+    }
+    if (currentStart > targetEnd && initialSummary.lastScannedHeight >= 2 && typeof wallet.getTreeRootAtHeight === 'function') {
+      const walletRootBuf = wallet.getTreeRootAtHeight(initialSummary.lastScannedHeight);
+      if (walletRootBuf) {
+        const walletRootHex = walletRootBuf.toString('hex');
+        try {
+          totalRequests++;
+          const remoteState = await client.getTreeState(initialSummary.lastScannedHeight);
+          if (remoteState.ironwoodTree && remoteState.ironwoodTree !== '000000') {
+            const remoteRootHex = decodeIronwoodFrontierRoot(remoteState.ironwoodTree);
+            if (remoteRootHex && walletRootHex !== remoteRootHex) {
+              throw new ChainResetError(
+                initialSummary.lastScannedHeight,
+                tipHeight,
+                `Ironwood root mismatch at height ${initialSummary.lastScannedHeight}`
+              );
+            }
+          }
+        } catch (err) {
+          if (err instanceof ChainResetError) throw err;
+        }
+      }
+    }
+  }
 
   if (currentStart > targetEnd) {
     console.log(
