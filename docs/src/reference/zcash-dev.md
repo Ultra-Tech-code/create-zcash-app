@@ -40,7 +40,7 @@ Get node & indexer status
 | :--- | :--- | :--- |
 | `-e, --endpoint <endpoint>` | Lightwalletd / Zaino gRPC endpoint | `127.0.0.1:39067` |
 | `-n, --network <network>` | Network (regtest \| testnet \| mainnet) | `regtest` |
-| `--nu7` | Deprecated opt-in to NU7 on regtest (NU7 is now active by default) | None |
+| `--nu7` | Opt out of NU8 and use NU7-only consensus rules on regtest | None |
 
 ---
 

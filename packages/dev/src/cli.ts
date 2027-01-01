@@ -288,7 +288,7 @@ program
   .description('Get node & indexer status')
   .option('-e, --endpoint <endpoint>', 'Lightwalletd / Zaino gRPC endpoint', '127.0.0.1:39067')
   .option('-n, --network <network>', 'Network (regtest | testnet | mainnet)', 'regtest')
-  .option('--nu7', 'Deprecated opt-in to NU7 on regtest (NU7 is now active by default)')
+  .option('--nu7', 'Opt out of NU8 and use NU7-only consensus rules on regtest')
   .action(async (options) => {
     const client = createClient({
       endpoint: options.endpoint,

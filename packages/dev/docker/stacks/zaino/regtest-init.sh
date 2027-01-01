@@ -10,7 +10,7 @@ COMPOSE="docker compose"
 echo "==> Cleaning up previous containers and volumes..."
 $COMPOSE down -v --remove-orphans 2>/dev/null || true
 
-echo "==> Starting Zebra 8.0.0 in NU7 regtest mode..."
+echo "==> Starting Zebra 8.0.0 for Zaino (NU7-only at height 2)..."
 $COMPOSE up -d zebra
 
 ZEBRA_PORT="${ZEBRA_RPC_PORT:-39232}"
@@ -53,7 +53,7 @@ if [ "$GEN_SUCCESS" -ne 1 ]; then
   $COMPOSE logs --tail 20 zebra >&2 || true
   exit 1
 fi
-echo "   Blocks mined. NU7 is now active."
+echo "   Initial blocks mined (height 2; Zaino is NU7-only)."
 
 echo "==> Starting zaino service..."
 $COMPOSE up -d zaino
