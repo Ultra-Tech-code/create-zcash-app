@@ -252,12 +252,26 @@ export namespace dev {
     return true;
   }
 
+  export interface AutomineResult {
+    minedHeight: number;
+    confirmed: boolean;
+    indexerCaughtUp: boolean;
+    zalletCaughtUp: boolean;
+    reason?: string;
+  }
+
   export async function automineRegtest(opts: {
     endpoint: string;
     zebraRpcUrl?: string;
     stack?: string;
     timeoutMs?: number;
-  }): Promise<{ minedHeight: number }> {
+    pollIntervalMs?: number;
+    fetchFn?: typeof fetch;
+    clientFactory?: (cfg: { endpoint: string; network: 'regtest' }) => {
+      getInfo: () => Promise<{ blockHeight?: number | string }>;
+      close: () => Promise<void>;
+    };
+  }): Promise<AutomineResult> {
     const zebraUrl = (
       opts.zebraRpcUrl ||
       process.env.ZEBRA_RPC_URL ||
@@ -265,8 +279,10 @@ export namespace dev {
       'http://127.0.0.1:39232'
     ).trim();
     const timeoutMs = opts.timeoutMs ?? 15000;
+    const pollIntervalMs = opts.pollIntervalMs ?? 250;
+    const fetchImpl = opts.fetchFn ?? fetch;
 
-    const genRes = await fetch(zebraUrl, {
+    const genRes = await fetchImpl(zebraUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -284,7 +300,7 @@ export namespace dev {
       throw new Error(`Zebra automine JSON-RPC error: ${genJson.error.message || JSON.stringify(genJson.error)}`);
     }
 
-    const countRes = await fetch(zebraUrl, {
+    const countRes = await fetchImpl(zebraUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -297,29 +313,44 @@ export namespace dev {
     const countJson: any = await countRes.json();
     const minedHeight = Number(countJson?.result ?? 0);
 
+    let indexerCaughtUp = false;
     const deadline = Date.now() + timeoutMs;
-    const pollClient = new ZcashClient({ endpoint: opts.endpoint, network: 'regtest' });
+    const pollClient = opts.clientFactory
+      ? opts.clientFactory({ endpoint: opts.endpoint, network: 'regtest' })
+      : new ZcashClient({ endpoint: opts.endpoint, network: 'regtest' });
     try {
       while (Date.now() < deadline) {
         try {
           const info = await pollClient.getInfo();
           const h = Number((info as any).blockHeight ?? 0);
           if (h >= minedHeight && minedHeight > 0) {
+            indexerCaughtUp = true;
             break;
           }
         } catch {}
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
       }
     } finally {
       await pollClient.close().catch(() => {});
     }
 
+    if (!indexerCaughtUp) {
+      return {
+        minedHeight,
+        confirmed: false,
+        indexerCaughtUp: false,
+        zalletCaughtUp: opts.stack !== 'full',
+        reason: `Mined block ${minedHeight}, but the indexer has not caught up yet; retry in a few seconds`,
+      };
+    }
+
+    let zalletCaughtUp = opts.stack !== 'full';
     if (opts.stack === 'full') {
       const zalletRpc = (process.env.ZALLET_RPC_URL || process.env.ZALLET_RPC || 'http://127.0.0.1:8182').trim();
-      const zalletDeadline = Date.now() + 10000;
+      const zalletDeadline = Date.now() + Math.min(timeoutMs, 10000);
       while (Date.now() < zalletDeadline) {
         try {
-          const zRes = await fetch(zalletRpc, {
+          const zRes = await fetchImpl(zalletRpc, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -335,15 +366,25 @@ export namespace dev {
           if (zRes.ok) {
             const zJson: any = await zRes.json();
             if (Number(zJson?.result ?? 0) >= minedHeight && minedHeight > 0) {
+              zalletCaughtUp = true;
               break;
             }
           }
         } catch {}
-        await new Promise((r) => setTimeout(r, 250));
+        await new Promise((r) => setTimeout(r, pollIntervalMs));
+      }
+      if (!zalletCaughtUp) {
+        return {
+          minedHeight,
+          confirmed: false,
+          indexerCaughtUp: true,
+          zalletCaughtUp: false,
+          reason: `Mined block ${minedHeight}, but Zallet has not caught up yet; retry in a few seconds`,
+        };
       }
     }
 
-    return { minedHeight };
+    return { minedHeight, confirmed: true, indexerCaughtUp: true, zalletCaughtUp: true };
   }
 
   export async function reset(client: ZcashClient): Promise<void> {

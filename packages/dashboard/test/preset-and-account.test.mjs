@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveInitialPreset, DEFAULT_PRESET } from '../src/app/preset-resolution.ts';
 import { resolveRegtestAccountSelection } from '../src/app/api/account/account-selection.ts';
+import { formatSendReceiptText } from '../src/app/components/receipt-format.ts';
 
 describe('Dashboard preset resolution order', () => {
   it('prefers URL > localStorage > project default > regtest-lightwalletd', () => {
@@ -95,5 +96,55 @@ describe('Dashboard regtest account selection', () => {
       assert.strictEqual(sel.hasProjectAccount, false, `${projectNetwork} hasProjectAccount must be false`);
       assert.strictEqual(sel.availableAccounts.length, 3, `${projectNetwork} must only list fixture accounts`);
     }
+  });
+});
+
+describe('Dashboard SendTab receipt formatting', () => {
+  it('formats fee known/unknown and mined/not-mined states without ever printing "null"', () => {
+    const knownMined = formatSendReceiptText({
+      txid: 'aa'.repeat(32),
+      amount: '1.0',
+      fee: '5000',
+      to: 'uregtest1...',
+      confirmed: true,
+      minedHeight: 112,
+    });
+    assert.strictEqual(knownMined.heading, '✓ Confirmed in block 112');
+    assert.strictEqual(knownMined.feeText, '5000 zatoshis');
+
+    const unknownMined = formatSendReceiptText({
+      txid: 'bb'.repeat(32),
+      amount: '1.0',
+      fee: null,
+      to: 'uregtest1...',
+      confirmed: true,
+      minedHeight: 113,
+    });
+    assert.strictEqual(unknownMined.heading, '✓ Confirmed in block 113');
+    assert.strictEqual(unknownMined.feeText, 'unknown (not reported by node)');
+    assert.ok(!unknownMined.feeText.includes('null'));
+
+    const knownUnmined = formatSendReceiptText({
+      txid: 'cc'.repeat(32),
+      amount: '0.5',
+      fee: '2000',
+      to: 'uregtest1...',
+      confirmed: false,
+      minedHeight: null,
+    });
+    assert.strictEqual(knownUnmined.heading, '⏳ Submitted to the mempool: mine a block to confirm');
+    assert.strictEqual(knownUnmined.feeText, '2000 zatoshis');
+
+    const unknownUnmined = formatSendReceiptText({
+      txid: 'dd'.repeat(32),
+      amount: '0.5',
+      fee: 'null',
+      to: 'uregtest1...',
+      confirmed: false,
+      minedHeight: null,
+    });
+    assert.strictEqual(unknownUnmined.heading, '⏳ Submitted to the mempool: mine a block to confirm');
+    assert.strictEqual(unknownUnmined.feeText, 'unknown (not reported by node)');
+    assert.ok(!unknownUnmined.feeText.includes('null'));
   });
 });

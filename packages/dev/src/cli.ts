@@ -582,12 +582,18 @@ program
         console.log(`Fee:       ${formatZec(res.feeZatoshis)} ZEC (${res.feeZatoshis} zatoshis)`);
         if (res.network === 'regtest' && dev.isRegtestAutomineEnabled(options.mine === false)) {
           const stack = (process.env.ZCASH_REGTEST_STACK || (res.endpoint.includes('38137') ? 'zaino' : 'lightwalletd')).trim();
-          const { minedHeight } = await dev.automineRegtest({
+          const mineRes = await dev.automineRegtest({
             endpoint: res.endpoint,
             zebraRpcUrl: process.env.ZCASH_ZEBRA_RPC || process.env.ZEBRA_RPC_URL,
             stack,
           });
-          console.log(`Status:    Confirmed in block ${minedHeight}\n`);
+          if (mineRes.confirmed) {
+            console.log(`Status:    Confirmed in block ${mineRes.minedHeight}\n`);
+          } else {
+            console.log(
+              `Status:    ${mineRes.reason || `Mined block ${mineRes.minedHeight}, but the indexer has not caught up yet; retry in a few seconds`}\n`
+            );
+          }
         } else {
           console.log(`Status:    Submitted to the mempool: mine a block to confirm\n`);
         }
@@ -778,12 +784,18 @@ program
       console.log(`Txid:      ${res.txid}`);
       if (dev.isRegtestAutomineEnabled(options.mine === false)) {
         const endpoint = options.endpoint || process.env.ZCASH_ENDPOINT || (res.stack === 'zaino' ? '127.0.0.1:38137' : '127.0.0.1:39067');
-        const { minedHeight } = await dev.automineRegtest({
+        const mineRes = await dev.automineRegtest({
           endpoint,
           zebraRpcUrl: process.env.ZCASH_ZEBRA_RPC || process.env.ZEBRA_RPC_URL,
           stack: res.stack,
         });
-        console.log(`Status:    Confirmed in block ${minedHeight}\n`);
+        if (mineRes.confirmed) {
+          console.log(`Status:    Confirmed in block ${mineRes.minedHeight}\n`);
+        } else {
+          console.log(
+            `Status:    ${mineRes.reason || `Mined block ${mineRes.minedHeight}, but the indexer has not caught up yet; retry in a few seconds`}\n`
+          );
+        }
       } else {
         console.log(`Status:    Submitted to the mempool: mine a block to confirm\n`);
       }

@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { formatSendReceiptText } from './receipt-format';
 import { PresetId } from '../endpoints';
 
 interface SendTabProps {
@@ -150,12 +151,12 @@ export const SendTab: React.FC<SendTabProps> = ({
         </div>
       )}
 
-      {sendReceipt && (
+      {sendReceipt && (() => {
+        const receiptText = formatSendReceiptText(sendReceipt);
+        return (
         <div style={{ marginTop: '1.5rem', padding: '1rem', background: 'rgba(16, 185, 129, 0.1)', border: '1px solid rgba(16, 185, 129, 0.3)', borderRadius: '8px' }}>
           <h3 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--accent-green)', marginBottom: '0.5rem' }}>
-            {sendReceipt.confirmed && sendReceipt.minedHeight
-              ? `✓ Confirmed in block ${sendReceipt.minedHeight}`
-              : '⏳ Submitted to the mempool: mine a block to confirm'}
+            {receiptText.heading}
           </h3>
           <div style={{ fontSize: '0.8rem', display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
             <div>
@@ -174,10 +175,11 @@ export const SendTab: React.FC<SendTabProps> = ({
               </a>
             </div>
             <div>Amount: <strong>{sendReceipt.amount} ZEC</strong></div>
-            <div>Fee: <span className="mono-text">{sendReceipt.fee != null ? `${sendReceipt.fee} zatoshis` : 'unknown (not reported by node)'}</span></div>
+            <div>Fee: <span className="mono-text">{receiptText.feeText}</span></div>
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

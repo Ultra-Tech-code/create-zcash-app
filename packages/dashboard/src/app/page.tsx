@@ -207,7 +207,9 @@ export default function Dashboard() {
         const statusMsg =
           data.confirmed && data.minedHeight
             ? `Funded! Confirmed in block ${data.minedHeight} (Txid: ${data.txid?.slice(0, 16)}...)`
-            : `Funded! Submitted to the mempool: mine a block to confirm (Txid: ${data.txid?.slice(0, 16)}...)`;
+            : data.minedHeight
+              ? `Funded! ${data.reason || `Mined block ${data.minedHeight}, but the indexer has not caught up yet; retry in a few seconds`} (Txid: ${data.txid?.slice(0, 16)}...)`
+              : `Funded! Submitted to the mempool: mine a block to confirm (Txid: ${data.txid?.slice(0, 16)}...)`;
         setActionStatus(statusMsg);
         refreshData();
       } else {
@@ -241,11 +243,14 @@ export default function Dashboard() {
           to: sendToAddress,
           confirmed: Boolean(data.confirmed),
           minedHeight: data.minedHeight ?? null,
+          reason: data.reason ?? null,
         });
         const statusMsg =
           data.confirmed && data.minedHeight
             ? `Confirmed in block ${data.minedHeight}! Txid: ${data.txid?.slice(0, 16)}...`
-            : `Submitted to the mempool: mine a block to confirm. Txid: ${data.txid?.slice(0, 16)}...`;
+            : data.minedHeight
+              ? `${data.reason || `Mined block ${data.minedHeight}, but the indexer has not caught up yet; retry in a few seconds`} Txid: ${data.txid?.slice(0, 16)}...`
+              : `Submitted to the mempool: mine a block to confirm. Txid: ${data.txid?.slice(0, 16)}...`;
         setActionStatus(statusMsg);
         refreshData();
       } else {

@@ -30,6 +30,7 @@ export async function POST(request: Request) {
     const shouldAutomine = automine !== false && dev.isRegtestAutomineEnabled();
     let confirmed = false;
     let minedHeight: number | null = null;
+    let reason: string | undefined = undefined;
 
     if (shouldAutomine) {
       const effectiveEndpoint = endpoint || defaultEndpointForStack(result.stack);
@@ -37,8 +38,9 @@ export async function POST(request: Request) {
         endpoint: effectiveEndpoint,
         stack: result.stack,
       });
-      confirmed = true;
+      confirmed = mined.confirmed;
       minedHeight = mined.minedHeight;
+      reason = mined.reason;
     }
 
     return NextResponse.json({
@@ -50,6 +52,7 @@ export async function POST(request: Request) {
       via: result.via,
       confirmed,
       minedHeight,
+      ...(reason ? { reason } : {}),
     });
   } catch (err: any) {
     return NextResponse.json(
