@@ -133,6 +133,11 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({
         )}
 
         <div style={{ marginBottom: '1.5rem' }}>
+          {accountData?.accountLabel && (
+            <div style={{ fontSize: '0.8rem', color: 'var(--accent-gold)', marginBottom: '0.35rem' }}>
+              Active Account: {accountData.accountLabel}
+            </div>
+          )}
           <div style={{ fontSize: '2.25rem', fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--accent-primary)' }}>
             {totalZec} <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>ZEC</span>
           </div>

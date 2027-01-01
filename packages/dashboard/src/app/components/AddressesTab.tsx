@@ -6,6 +6,7 @@ interface AddressesTabProps {
   accountData: any;
   activeAccountIndex: number;
   onSelectAccountIndex: (index: number) => void;
+  onSelectAccount?: (source: 'project' | 'fixture', index: number) => void;
   network: string;
   onRefresh?: () => void;
 }
@@ -14,6 +15,7 @@ export const AddressesTab: React.FC<AddressesTabProps> = ({
   accountData,
   activeAccountIndex,
   onSelectAccountIndex,
+  onSelectAccount,
   network,
   onRefresh,
 }) => {
@@ -170,22 +172,38 @@ export const AddressesTab: React.FC<AddressesTabProps> = ({
           <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
             {isWatchOnly
               ? `Watch-Only Account (${network === 'mainnet' ? 'Mainnet' : 'Testnet'}) - Viewing Keys Only`
-              : `BIP-39 Test Fixture Account #${activeAccountIndex} (${network})`}
+              : accountData?.accountLabel || `Fixture account ${activeAccountIndex} (public test key)`}
           </p>
         </div>
         {!isWatchOnly && (
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            {[0, 1, 2].map((idx) => (
-              <button
-                key={idx}
-                id={`btn-account-${idx}`}
-                className={idx === activeAccountIndex ? 'btn-primary' : 'btn-secondary'}
-                style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}
-                onClick={() => onSelectAccountIndex(idx)}
-              >
-                Account #{idx}
-              </button>
-            ))}
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {(accountData?.availableAccounts || [0, 1, 2].map((idx: number) => ({
+              id: `fixture-${idx}`,
+              source: 'fixture',
+              index: idx,
+              label: `Fixture account ${idx} (public test key)`,
+            }))).map((opt: any) => {
+              const isSelected = accountData?.accountSource
+                ? opt.source === accountData.accountSource && opt.index === accountData.accountIndex
+                : opt.source === 'fixture' && opt.index === activeAccountIndex;
+              return (
+                <button
+                  key={opt.id}
+                  id={`btn-account-${opt.id}`}
+                  className={isSelected ? 'btn-primary' : 'btn-secondary'}
+                  style={{ fontSize: '0.8rem', padding: '0.35rem 0.75rem' }}
+                  onClick={() => {
+                    if (onSelectAccount) {
+                      onSelectAccount(opt.source, opt.index);
+                    } else {
+                      onSelectAccountIndex(opt.index);
+                    }
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
         )}
         {hasImportedKey && (

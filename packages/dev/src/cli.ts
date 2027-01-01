@@ -1284,6 +1284,12 @@ program
     if (!childEnv.ZCASH_NETWORK) {
       childEnv.ZCASH_NETWORK = 'regtest';
     }
+    if (!childEnv.ZCASH_PRESET && childEnv.ZCASH_NETWORK === 'regtest') {
+      const regtestStack = (childEnv.ZCASH_REGTEST_STACK || '').trim().toLowerCase();
+      if (regtestStack === 'zaino') childEnv.ZCASH_PRESET = 'regtest-zaino';
+      else if (regtestStack === 'full') childEnv.ZCASH_PRESET = 'regtest-full';
+      else if (regtestStack === 'lightwalletd') childEnv.ZCASH_PRESET = 'regtest-lightwalletd';
+    }
     if (!childEnv.ZCASH_ENDPOINT) {
       childEnv.ZCASH_ENDPOINT = childEnv.ZCASH_NETWORK === 'regtest' ? '127.0.0.1:39067' : 'testnet.zec.rocks:443';
     }

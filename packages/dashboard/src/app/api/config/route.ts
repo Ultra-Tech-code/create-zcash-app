@@ -3,13 +3,40 @@ import fs from 'fs';
 import path from 'path';
 import { NETWORK_PRESETS, PresetId } from '../../endpoints';
 
+function derivePresetFromConfig(data: { network?: string; regtestStack?: string; endpoint?: string; preset?: string }): PresetId {
+  if (process.env.ZCASH_PRESET && NETWORK_PRESETS[process.env.ZCASH_PRESET as PresetId]) {
+    return process.env.ZCASH_PRESET as PresetId;
+  }
+  if (data.preset && NETWORK_PRESETS[data.preset as PresetId]) {
+    return data.preset as PresetId;
+  }
+  const network = data.network || process.env.ZCASH_NETWORK || 'regtest';
+  const endpoint = data.endpoint || process.env.ZCASH_ENDPOINT || '';
+  const regtestStack = (data.regtestStack || process.env.ZCASH_REGTEST_STACK || '').trim().toLowerCase();
+  if (network === 'testnet') {
+    return endpoint.includes('39167') ? 'testnet-local' : 'testnet';
+  }
+  if (network === 'mainnet') {
+    return 'mainnet';
+  }
+  if (regtestStack === 'zaino' || endpoint.includes('38137')) return 'regtest-zaino';
+  if (regtestStack === 'full') return 'regtest-full';
+  return 'regtest-lightwalletd';
+}
+
 export async function GET() {
   const rootDir = process.env.ZCASH_PROJECT_DIR || process.cwd();
   const configPath = path.resolve(rootDir, 'zcash.config.json');
+  const hasProjectMnemonic = Boolean(process.env.ZCASH_MNEMONIC?.trim());
+
   if (fs.existsSync(configPath)) {
     try {
       const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      return NextResponse.json({ success: true, config: data });
+      const preset = derivePresetFromConfig(data);
+      return NextResponse.json({
+        success: true,
+        config: { ...data, preset, hasProjectMnemonic },
+      });
     } catch (e) {}
   }
 
@@ -17,17 +44,7 @@ export async function GET() {
   const endpoint =
     process.env.ZCASH_ENDPOINT ||
     (network === 'regtest' ? '127.0.0.1:39067' : 'testnet.zec.rocks:443');
-
-  let preset: PresetId = 'regtest-lightwalletd';
-  if (process.env.ZCASH_PRESET && NETWORK_PRESETS[process.env.ZCASH_PRESET as PresetId]) {
-    preset = process.env.ZCASH_PRESET as PresetId;
-  } else if (network === 'testnet') {
-    preset = endpoint.includes('39167') ? 'testnet-local' : 'testnet';
-  } else if (network === 'mainnet') {
-    preset = 'mainnet';
-  } else if (network === 'regtest') {
-    preset = endpoint.includes('38137') ? 'regtest-zaino' : 'regtest-lightwalletd';
-  }
+  const preset = derivePresetFromConfig({ network, endpoint });
 
   return NextResponse.json({
     success: true,
@@ -36,6 +53,7 @@ export async function GET() {
       endpoint,
       connectionMode: process.env.ZCASH_CONNECTION_MODE || 'local',
       preset,
+      hasProjectMnemonic,
     },
   });
 }

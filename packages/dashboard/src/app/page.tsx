@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { NETWORK_PRESETS, PresetId } from './endpoints';
+import { PRESET_STORAGE_KEY, resolveInitialPreset } from './preset-resolution';
 import { NetworkSelector } from './components/NetworkSelector';
 import { ConsensusBanner } from './components/ConsensusBanner';
 import { OverviewTab } from './components/OverviewTab';
@@ -14,8 +15,10 @@ import { ExplorerTab } from './components/ExplorerTab';
 
 export default function Dashboard() {
   const [activePreset, setActivePreset] = useState<PresetId>('regtest-lightwalletd');
+  const [presetInitialized, setPresetInitialized] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'addresses' | 'transactions' | 'faucet' | 'send' | 'health' | 'explorer'>('overview');
   const [explorerInitialQuery, setExplorerInitialQuery] = useState<string>('');
+  const [accountSource, setAccountSource] = useState<'auto' | 'project' | 'fixture'>('auto');
   const [activeAccountIndex, setActiveAccountIndex] = useState<number>(0);
   const [nodeInfo, setNodeInfo] = useState<any>(null);
   const [accountData, setAccountData] = useState<any>(null);
@@ -38,7 +41,7 @@ export default function Dashboard() {
       setLoading(true);
       const [statusRes, acctRes] = await Promise.all([
         fetch(`/api/status?preset=${activePreset}`),
-        fetch(`/api/account?preset=${activePreset}&index=${activeAccountIndex}`),
+        fetch(`/api/account?preset=${activePreset}&source=${accountSource}&index=${activeAccountIndex}`),
       ]);
 
       const statusJson = await statusRes.json();
@@ -70,27 +73,41 @@ export default function Dashboard() {
     } finally {
       setLoading(false);
     }
-  }, [activePreset, activeAccountIndex]);
+  }, [activePreset, accountSource, activeAccountIndex]);
 
-  // Load initial preset from URL or config if present
+  // Load initial preset in order: URL (?preset=) > localStorage > project config (/api/config) > lightwalletd
   useEffect(() => {
+    let urlPreset: string | null = null;
+    let storagePreset: string | null = null;
     if (typeof window !== 'undefined') {
       const searchParams = new URLSearchParams(window.location.search);
-      const queryPreset = searchParams.get('preset') as PresetId | null;
-      if (queryPreset && NETWORK_PRESETS[queryPreset]) {
-        setActivePreset(queryPreset);
-        return;
-      }
+      urlPreset = searchParams.get('preset');
+      try {
+        storagePreset = window.localStorage.getItem(PRESET_STORAGE_KEY);
+      } catch {}
+    }
+
+    if (urlPreset || storagePreset) {
+      const resolved = resolveInitialPreset({ urlPreset, storagePreset });
+      setActivePreset(resolved);
+      setPresetInitialized(true);
+      return;
     }
 
     fetch('/api/config')
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && data.config?.preset && NETWORK_PRESETS[data.config.preset as PresetId]) {
-          setActivePreset(data.config.preset as PresetId);
-        }
+        const resolved = resolveInitialPreset({
+          urlPreset,
+          storagePreset,
+          projectPreset: data?.config?.preset ?? null,
+        });
+        setActivePreset(resolved);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        setPresetInitialized(true);
+      });
   }, []);
 
   const nodeSync = nodeInfo?.nodeSync || nodeInfo;
@@ -98,8 +115,9 @@ export default function Dashboard() {
   const syncPercent = nodeSync?.syncPercent ?? null;
 
   useEffect(() => {
+    if (!presetInitialized) return;
     refreshData();
-  }, [refreshData]);
+  }, [presetInitialized, refreshData]);
 
   useEffect(() => {
     let timeoutId: any = null;
@@ -293,6 +311,14 @@ export default function Dashboard() {
             onSelectPreset={(p) => {
               setActivePreset(p);
               setExplorerInitialQuery('');
+              if (typeof window !== 'undefined') {
+                try {
+                  window.localStorage.setItem(PRESET_STORAGE_KEY, p);
+                } catch {}
+                const url = new URL(window.location.href);
+                url.searchParams.set('preset', p);
+                window.history.replaceState(null, '', url.toString());
+              }
             }}
             isConnected={Boolean(nodeInfo)}
             endpoint={endpoint}
@@ -354,7 +380,14 @@ export default function Dashboard() {
           <AddressesTab
             accountData={accountData}
             activeAccountIndex={activeAccountIndex}
-            onSelectAccountIndex={(idx) => setActiveAccountIndex(idx)}
+            onSelectAccountIndex={(idx) => {
+              setAccountSource('fixture');
+              setActiveAccountIndex(idx);
+            }}
+            onSelectAccount={(source, idx) => {
+              setAccountSource(source);
+              setActiveAccountIndex(idx);
+            }}
             network={network}
             onRefresh={refreshData}
           />
