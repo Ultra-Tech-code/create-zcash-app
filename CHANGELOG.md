@@ -18,6 +18,7 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ### Fixed
 - **Friendlier `-25` mempool conflict error** when consecutive sends attempt to spend unmined inputs, and fixed dashboard `handleSend` to forward `endpoint` and `preset` to `/api/fund`.
+- **Full-stack Zallet automine polling.** `dev.automineRegtest` now polls Zallet's `getwalletstatus` (`fully_synced_height` / `wallet_tip.height`) with a 45 s default timeout on `full`, replacing `getblockcount` (`-32601 Method not found`).
 
 ## [0.1.0-alpha.12] - 2026-12-19
 
