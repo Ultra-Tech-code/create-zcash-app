@@ -197,7 +197,8 @@ export namespace dev {
         break;
       }
       if (op?.status === 'failed') {
-        throw new Error(`Zallet send operation failed: ${op.error?.message || JSON.stringify(op.error)}`);
+        const msg = op.error?.message || JSON.stringify(op.error);
+        throw new Error(formatMempoolConflictError(`Zallet send operation failed: ${msg}`));
       }
     }
 
@@ -206,7 +207,7 @@ export namespace dev {
     }
 
     // 4. Query z_viewtransaction for the real fee reported by Zallet
-    let fee = quoteFee(2, 'regtest');
+    let fee: bigint | undefined = undefined;
     try {
       const viewRes = await fetch(zalletRpc, {
         method: 'POST',
@@ -229,13 +230,120 @@ export namespace dev {
       }
     } catch (e) {}
 
-    // 5. Mine 1 block to confirm the transaction
-    await mine(client, 1);
-
     return {
       txid,
-      fee,
+      fee: fee ?? quoteFee(2, 'regtest'),
     };
+  }
+
+  export function formatMempoolConflictError(raw: string): string {
+    if (/-25|already spent some of its inputs|Missing inputs/i.test(raw)) {
+      return `Transaction rejected by mempool (-25): an unconfirmed transaction in the mempool is already spending those inputs. Mine a block first (e.g. "Mine 1 Block" in the dashboard or \`npx zcash-dev mine 1\`) and try again. (${raw})`;
+    }
+    return raw;
+  }
+
+  export function isRegtestAutomineEnabled(noMineFlag?: boolean): boolean {
+    if (noMineFlag === true) return false;
+    const raw = (process.env.ZCASH_REGTEST_AUTOMINE ?? '').trim().toLowerCase();
+    if (raw === '0' || raw === 'false' || raw === 'no' || raw === 'off') {
+      return false;
+    }
+    return true;
+  }
+
+  export async function automineRegtest(opts: {
+    endpoint: string;
+    zebraRpcUrl?: string;
+    stack?: string;
+    timeoutMs?: number;
+  }): Promise<{ minedHeight: number }> {
+    const zebraUrl = (
+      opts.zebraRpcUrl ||
+      process.env.ZEBRA_RPC_URL ||
+      process.env.ZCASH_ZEBRA_RPC ||
+      'http://127.0.0.1:39232'
+    ).trim();
+    const timeoutMs = opts.timeoutMs ?? 15000;
+
+    const genRes = await fetch(zebraUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'regtest-automine-gen',
+        method: 'generate',
+        params: [1],
+      }),
+    });
+    if (!genRes.ok) {
+      throw new Error(`Zebra automine HTTP ${genRes.status}: ${genRes.statusText}`);
+    }
+    const genJson: any = await genRes.json();
+    if (genJson.error) {
+      throw new Error(`Zebra automine JSON-RPC error: ${genJson.error.message || JSON.stringify(genJson.error)}`);
+    }
+
+    const countRes = await fetch(zebraUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 'regtest-automine-count',
+        method: 'getblockcount',
+        params: [],
+      }),
+    });
+    const countJson: any = await countRes.json();
+    const minedHeight = Number(countJson?.result ?? 0);
+
+    const deadline = Date.now() + timeoutMs;
+    const pollClient = new ZcashClient({ endpoint: opts.endpoint, network: 'regtest' });
+    try {
+      while (Date.now() < deadline) {
+        try {
+          const info = await pollClient.getInfo();
+          const h = Number((info as any).blockHeight ?? 0);
+          if (h >= minedHeight && minedHeight > 0) {
+            break;
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    } finally {
+      await pollClient.close().catch(() => {});
+    }
+
+    if (opts.stack === 'full') {
+      const zalletRpc = (process.env.ZALLET_RPC_URL || process.env.ZALLET_RPC || 'http://127.0.0.1:8182').trim();
+      const zalletDeadline = Date.now() + 10000;
+      while (Date.now() < zalletDeadline) {
+        try {
+          const zRes = await fetch(zalletRpc, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: 'Basic ' + Buffer.from('zebra:zebra').toString('base64'),
+            },
+            body: JSON.stringify({
+              jsonrpc: '2.0',
+              id: 'regtest-automine-zallet',
+              method: 'getblockcount',
+              params: [],
+            }),
+          });
+          if (zRes.ok) {
+            const zJson: any = await zRes.json();
+            if (Number(zJson?.result ?? 0) >= minedHeight && minedHeight > 0) {
+              break;
+            }
+          }
+        } catch {}
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
+
+    return { minedHeight };
   }
 
   export async function reset(client: ZcashClient): Promise<void> {

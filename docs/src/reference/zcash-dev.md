@@ -81,6 +81,7 @@ Send ZEC or perform a transaction dry run
 | `--memo <memo>` | Optional memo for shielded recipient | None |
 | `--yes` | Broadcast the transaction (without --yes, runs in dry-run mode) | None |
 | `--mainnet` | Safety confirmation flag required when broadcasting on mainnet | None |
+| `--no-mine` | Skip automatic 1-block mining on regtest | None |
 | `-e, --endpoint <endpoint>` | Zaino / lightwalletd gRPC endpoint | None |
 
 ---
@@ -121,6 +122,7 @@ Fund a Unified Address on regtest
 | :--- | :--- | :--- |
 | `-e, --endpoint <endpoint>` | Lightwalletd / Zaino gRPC endpoint | None |
 | `--stack <stack>` | Regtest stack (lightwalletd \| zaino \| full) | None |
+| `--no-mine` | Skip automatic 1-block mining on regtest | None |
 
 ---
 

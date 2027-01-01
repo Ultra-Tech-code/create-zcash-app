@@ -557,6 +557,7 @@ program
   .option('--memo <memo>', 'Optional memo for shielded recipient')
   .option('--yes', 'Broadcast the transaction (without --yes, runs in dry-run mode)')
   .option('--mainnet', 'Safety confirmation flag required when broadcasting on mainnet')
+  .option('--no-mine', 'Skip automatic 1-block mining on regtest')
   .option('-e, --endpoint <endpoint>', 'Zaino / lightwalletd gRPC endpoint')
   .action(async (options) => {
     try {
@@ -578,7 +579,18 @@ program
       } else {
         console.log('\n✅ Transaction broadcast successfully!');
         console.log(`Txid:      ${res.txid}`);
-        console.log(`Fee:       ${formatZec(res.feeZatoshis)} ZEC (${res.feeZatoshis} zatoshis)\n`);
+        console.log(`Fee:       ${formatZec(res.feeZatoshis)} ZEC (${res.feeZatoshis} zatoshis)`);
+        if (res.network === 'regtest' && dev.isRegtestAutomineEnabled(options.mine === false)) {
+          const stack = (process.env.ZCASH_REGTEST_STACK || (res.endpoint.includes('38137') ? 'zaino' : 'lightwalletd')).trim();
+          const { minedHeight } = await dev.automineRegtest({
+            endpoint: res.endpoint,
+            zebraRpcUrl: process.env.ZCASH_ZEBRA_RPC || process.env.ZEBRA_RPC_URL,
+            stack,
+          });
+          console.log(`Status:    Confirmed in block ${minedHeight}\n`);
+        } else {
+          console.log(`Status:    Submitted to the mempool: mine a block to confirm\n`);
+        }
       }
     } catch (err: any) {
       const sanitized = sanitizeError(err, process.env.ZCASH_MNEMONIC);
@@ -751,6 +763,7 @@ program
   .argument('[amount]', 'Amount in ZEC', '1.0')
   .option('-e, --endpoint <endpoint>', 'Lightwalletd / Zaino gRPC endpoint')
   .option('--stack <stack>', 'Regtest stack (lightwalletd | zaino | full)')
+  .option('--no-mine', 'Skip automatic 1-block mining on regtest')
   .action(async (address, amountStr, options) => {
     try {
       applyProjectEnv();
@@ -762,7 +775,18 @@ program
       console.log(`\n✅ Funded successfully via ${res.stack.toUpperCase()} stack!`);
       console.log(`Recipient: ${res.recipient}`);
       console.log(`Amount:    ${res.amountZec} ZEC (${res.zatoshis} zatoshis)`);
-      console.log(`Txid:      ${res.txid}\n`);
+      console.log(`Txid:      ${res.txid}`);
+      if (dev.isRegtestAutomineEnabled(options.mine === false)) {
+        const endpoint = options.endpoint || process.env.ZCASH_ENDPOINT || (res.stack === 'zaino' ? '127.0.0.1:38137' : '127.0.0.1:39067');
+        const { minedHeight } = await dev.automineRegtest({
+          endpoint,
+          zebraRpcUrl: process.env.ZCASH_ZEBRA_RPC || process.env.ZEBRA_RPC_URL,
+          stack: res.stack,
+        });
+        console.log(`Status:    Confirmed in block ${minedHeight}\n`);
+      } else {
+        console.log(`Status:    Submitted to the mempool: mine a block to confirm\n`);
+      }
     } catch (err: any) {
       const sanitized = sanitizeError(err, process.env.ZCASH_MNEMONIC);
       console.error('Funding failed:', sanitized.message);

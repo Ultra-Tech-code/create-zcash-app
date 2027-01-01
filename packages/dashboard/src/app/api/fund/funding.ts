@@ -112,7 +112,7 @@ export async function fundOnStack(
             `Could not connect to Zallet at ${zalletRpc} on the full stack: ${raw}. Is the full stack running? Run: zcash-dev regtest up --stack full`
           );
         }
-        throw err;
+        throw new Error(dev.formatMempoolConflictError(raw));
       }
     }
 
@@ -130,7 +130,7 @@ export async function fundOnStack(
           `Could not connect to ${stack} indexer at ${endpoint}: ${raw}.${zalletNote} Is the ${stack} stack running? Run: zcash-dev regtest up --stack ${stack}`
         );
       }
-      throw err;
+      throw new Error(dev.formatMempoolConflictError(raw));
     }
   } finally {
     try {

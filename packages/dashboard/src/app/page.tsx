@@ -204,7 +204,11 @@ export default function Dashboard() {
       });
       const data = await res.json();
       if (data.success) {
-        setActionStatus(`Funded successfully! Txid: ${data.txid?.slice(0, 16)}...`);
+        const statusMsg =
+          data.confirmed && data.minedHeight
+            ? `Funded! Confirmed in block ${data.minedHeight} (Txid: ${data.txid?.slice(0, 16)}...)`
+            : `Funded! Submitted to the mempool: mine a block to confirm (Txid: ${data.txid?.slice(0, 16)}...)`;
+        setActionStatus(statusMsg);
         refreshData();
       } else {
         setActionStatus(`Funding error: ${data.error}`);
@@ -226,7 +230,7 @@ export default function Dashboard() {
       const res = await fetch('/api/fund', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address: sendToAddress, amount: sendAmount }),
+        body: JSON.stringify({ address: sendToAddress, amount: sendAmount, endpoint, preset: activePreset }),
       });
       const data = await res.json();
       if (data.success) {
@@ -235,8 +239,14 @@ export default function Dashboard() {
           amount: data.amount,
           fee: data.fee,
           to: sendToAddress,
+          confirmed: Boolean(data.confirmed),
+          minedHeight: data.minedHeight ?? null,
         });
-        setActionStatus(`Transaction confirmed! Txid: ${data.txid?.slice(0, 16)}...`);
+        const statusMsg =
+          data.confirmed && data.minedHeight
+            ? `Confirmed in block ${data.minedHeight}! Txid: ${data.txid?.slice(0, 16)}...`
+            : `Submitted to the mempool: mine a block to confirm. Txid: ${data.txid?.slice(0, 16)}...`;
+        setActionStatus(statusMsg);
         refreshData();
       } else {
         setActionStatus(`Send error: ${data.error}`);
