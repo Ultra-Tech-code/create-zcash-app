@@ -805,6 +805,13 @@ The dashboard will open at [http://localhost:3050](http://localhost:3050).
     console.log(`\nNext steps:`);
     console.log(`   cd ${projectName}`);
     console.log(`   pnpm install`);
+    if (network === 'regtest') {
+      const stackFlag = regtestStack && regtestStack !== 'lightwalletd' ? ` --stack ${regtestStack}` : '';
+      console.log(`   npx zcash-dev regtest up${stackFlag}`);
+      if (generateDockerCompose) {
+        console.log(`   # or: docker compose up -d && npx zcash-dev mine 110`);
+      }
+    }
     console.log(`   pnpm dev\n`);
   });
 

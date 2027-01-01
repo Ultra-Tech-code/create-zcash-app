@@ -191,7 +191,17 @@ export async function GET() {
       transparent: zatoshiString(raw.transparent),
     };
   } catch (err) {
-    balanceError = redactError(err, configuredMnemonic || processMnemonic || undefined, rawEndpoint);
+    const redacted = redactError(err, configuredMnemonic || processMnemonic || undefined, rawEndpoint);
+    if (
+      network === 'regtest' &&
+      /ECONNREFUSED|UNAVAILABLE|fetch failed|connect ECONN|No connection established/i.test(redacted)
+    ) {
+      const stack = (process.env.ZCASH_REGTEST_STACK || 'lightwalletd').trim();
+      const stackFlag = stack && stack !== 'lightwalletd' ? ` --stack ${stack}` : '';
+      balanceError = `Local regtest node is not running (could not reach ${endpoint}). Start it with: npx zcash-dev regtest up${stackFlag} (${redacted})`;
+    } else {
+      balanceError = redacted;
+    }
   } finally {
     await client.close().catch(() => {});
   }

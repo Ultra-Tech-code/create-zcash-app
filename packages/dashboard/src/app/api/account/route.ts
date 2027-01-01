@@ -1,6 +1,9 @@
-import { createClient, dev, getBalance, detectIncoming, accountFromUfvk } from '@zcash-app/sdk';
+import fs from 'fs';
+import path from 'path';
+import { createClient, dev, getBalance, detectIncoming, accountFromUfvk, accountFromMnemonic } from '@zcash-app/sdk';
 import { NETWORK_PRESETS, Network, PresetId, resolveAllowedEndpoint } from '../../endpoints';
 import { getSession, getSessionIdFromRequest } from '../../session';
+import { resolveRegtestAccountSelection } from './account-selection';
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -69,7 +72,33 @@ export async function GET(request: Request) {
       });
     }
 
-    const acct = dev.fixtures.account(fixtureIndex, network as any);
+    let projectNetwork = (process.env.ZCASH_NETWORK || 'regtest').trim().toLowerCase();
+    try {
+      const rootDir = process.env.ZCASH_PROJECT_DIR || process.cwd();
+      const cfgPath = path.resolve(rootDir, 'zcash.config.json');
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        if (typeof cfg?.network === 'string' && cfg.network.trim()) {
+          projectNetwork = cfg.network.trim().toLowerCase();
+        }
+      }
+    } catch {}
+
+    const projectMnemonic = projectNetwork === 'regtest' ? (process.env.ZCASH_MNEMONIC || '').trim() : '';
+    const projectAccountIndex = parseInt(process.env.ZCASH_ACCOUNT_INDEX || '0', 10) || 0;
+    const requestedSource = searchParams.get('source');
+    const selection = resolveRegtestAccountSelection({
+      requestedSource,
+      requestedIndex: fixtureIndex,
+      hasProjectMnemonic: Boolean(projectMnemonic),
+      projectAccountIndex,
+      projectNetwork,
+    });
+
+    const acct =
+      selection.source === 'project'
+        ? accountFromMnemonic(projectMnemonic, selection.index, 'regtest')
+        : dev.fixtures.account(selection.index, network as any);
     const ua = acct.getUnifiedAddress();
     const ufvk = acct.getUnifiedFullViewingKey();
     const transparentAddress = acct.getTransparentAddress ? acct.getTransparentAddress() : undefined;
@@ -130,7 +159,11 @@ export async function GET(request: Request) {
       success: status !== 'error',
       status,
       message,
-      accountIndex: fixtureIndex,
+      accountIndex: selection.index,
+      accountSource: selection.source,
+      accountLabel: selection.label,
+      hasProjectAccount: selection.hasProjectAccount,
+      availableAccounts: selection.availableAccounts,
       preset: presetParam || undefined,
       network,
       endpoint,

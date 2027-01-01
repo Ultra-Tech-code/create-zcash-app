@@ -10,7 +10,11 @@ COMPOSE="docker compose"
 echo "==> Cleaning up previous containers and volumes..."
 $COMPOSE down -v --remove-orphans 2>/dev/null || true
 
-echo "==> Starting Zebra 8.0.0 in NU8 regtest mode..."
+if grep -q '^NU8\s*=' zebra.toml 2>/dev/null; then
+  echo "==> Starting Zebra 8.0.0 in NU8 regtest mode (NU7 at height 2, NU8 at height 5)..."
+else
+  echo "==> Starting Zebra 8.0.0 in NU7-only regtest mode (NU7 at height 2)..."
+fi
 $COMPOSE up -d zebra
 
 ZEBRA_PORT="${ZEBRA_RPC_PORT:-39232}"
@@ -53,7 +57,7 @@ if [ "$GEN_SUCCESS" -ne 1 ]; then
   $COMPOSE logs --tail 20 zebra >&2 || true
   exit 1
 fi
-echo "   Blocks mined. NU7 is now active."
+echo "   Initial blocks mined (height 2; NU7 active, NU8 activates at height 5 when configured)."
 
 echo "==> Initializing Zallet encryption identity and keystore..."
 $COMPOSE run --rm zallet -d /data -c /etc/zallet/zallet.toml generate-encryption-identity

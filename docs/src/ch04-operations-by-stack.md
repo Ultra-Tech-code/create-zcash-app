@@ -77,3 +77,4 @@ const result = await send({
 
 ### 8. Partially Created Zcash Transactions (`PCZT`)
 - **Status in v0.1.0**: Partially Created Zcash Transactions (ZIP 370 / PCZT) allow offline signers and hardware wallets to construct, inspect, and sign transactions in multi-party or air-gapped environments. While the upstream Zallet `v0.1.0-beta.5` backend includes RPC methods for PCZTs (`pczt_create`), the high-level `@zcash-app/sdk` client does not yet expose a standalone PCZT creation and combining pipeline.
+- **ZIP-317 Fee Differences (SDK vs Zallet)**: On regtest, the SDK send builder typically constructs a 2-action transaction (`2000` zatoshis at `1000` zatoshis/action), whereas Zallet (`z_sendmany`) may construct more actions (e.g. `5000` zatoshis for 5 actions, or `2000` for 2 actions) depending on input/output padding. The dashboard reports the real fee paid by the transaction (`z_viewtransaction` / SDK `TxResult.fee`).

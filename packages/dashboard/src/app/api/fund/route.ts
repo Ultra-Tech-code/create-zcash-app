@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { quoteFee } from '@zcash-app/sdk';
+import { dev } from '@zcash-app/sdk';
 import { verifySameOrigin } from '../../security';
-import { fundOnStack } from './funding';
+import { defaultEndpointForStack, fundOnStack } from './funding';
 
 export async function POST(request: Request) {
   const originError = verifySameOrigin(request);
@@ -9,7 +9,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { address, amount = '1.0', endpoint, preset } = body;
+    const { address, amount = '1.0', endpoint, preset, automine } = body;
 
     if (!address) {
       return NextResponse.json({ success: false, error: 'Address is required' }, { status: 400 });
@@ -27,14 +27,32 @@ export async function POST(request: Request) {
     const zatoshis = BigInt(wholeStr) * BigInt(100000000) + BigInt(paddedFrac);
 
     const result = await fundOnStack({ address, zatoshis, endpoint, preset });
+    const shouldAutomine = automine !== false && dev.isRegtestAutomineEnabled();
+    let confirmed = false;
+    let minedHeight: number | null = null;
+    let reason: string | undefined = undefined;
+
+    if (shouldAutomine) {
+      const effectiveEndpoint = endpoint || defaultEndpointForStack(result.stack);
+      const mined = await dev.automineRegtest({
+        endpoint: effectiveEndpoint,
+        stack: result.stack,
+      });
+      confirmed = mined.confirmed;
+      minedHeight = mined.minedHeight;
+      reason = mined.reason;
+    }
 
     return NextResponse.json({
       success: true,
       txid: result.txid,
-      fee: result.fee !== null ? result.fee.toString() : quoteFee(2, 'regtest').toString(),
+      fee: result.fee !== null ? result.fee.toString() : null,
       amount,
       stack: result.stack,
       via: result.via,
+      confirmed,
+      minedHeight,
+      ...(reason ? { reason } : {}),
     });
   } catch (err: any) {
     return NextResponse.json(

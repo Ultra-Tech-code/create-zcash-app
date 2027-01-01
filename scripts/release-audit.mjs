@@ -30,6 +30,8 @@ const BANNED_PATTERNS = [
   { name: 'ZIP 259 branch', regex: /ZIP 259 branch/g },
   { name: 'NU7 active at block 2', regex: /NU7 active at block 2/g },
   { name: 'shielded NU7 transactions', regex: /shielded NU7 transactions/g },
+  { name: 'NU7 regtest mode', regex: /NU7 regtest mode/g },
+  { name: 'NU7 is now active', regex: /NU7 is now active/g },
 ];
 
 const TEXT_EXTENSIONS = new Set([

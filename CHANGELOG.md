@@ -4,6 +4,22 @@ All notable changes to `create-zcash-app` and its workspace packages will be doc
 
 ## [Unreleased]
 
+## [0.1.0-alpha.13] - 2027-01-01
+
+### Added
+- **Regtest automine by default.** `zcash-dev fund`, `zcash-dev send --yes`, and dashboard `/api/fund` / `Send` now mine 1 block on Zebra and wait for the indexer (plus Zallet on `full`) to reach the new tip before reporting `Confirmed in block N`. If the indexer or Zallet does not catch up within the timeout, automine reports `confirmed: false` with `"Mined block N, but the indexer/Zallet has not caught up yet; retry in a few seconds"`. Opt out with `--no-mine` or `ZCASH_REGTEST_AUTOMINE=0` (never enabled on testnet/mainnet).
+- **Dashboard project account selection and preset persistence.** When launched from a scaffolded regtest project (`pnpm dashboard` / `zcash-dev dashboard`), `/api/account` exposes `App account (.env.local)` as the default alongside `Fixture account N (public test key)` without ever returning the mnemonic (project account is never offered for `testnet`/`mainnet` projects). Network preset selection persists via `?preset=...`, `localStorage`, and project `ZCASH_REGTEST_STACK` (`/api/config`).
+- **Regtest chain-reset detection (`ChainResetError` / `[REGTEST_CHAIN_RESET]`).** `syncWallet` checks `lastScannedHeight > tip` and compares the remote Ironwood root at `lastScannedHeight` before fetching any blocks, refusing to append blocks or return stale balances after a chain wipe and instructing the user which DB files to remove without deleting files silently.
+
+### Changed
+- **Updated scaffolder `Next steps:` and app `/api/account` error.** `create-zcash-app` now lists `npx zcash-dev regtest up` before `pnpm dev`, and the scaffolded `/api/account` route returns an actionable regtest node-start command on `ECONNREFUSED`.
+- **Accurate transaction confirmation and real fee display.** Dashboard status and `SendTab` show `Confirmed in block N` when mined or `Submitted to the mempool: mine a block to confirm` when unmined; `/api/fund` reports the real transaction fee (`z_viewtransaction` / SDK `TxResult.fee`) instead of substituting a 2-action estimate.
+- **Updated `regtest-init.sh` scripts and `release-audit.mjs`.** All three stack init scripts report accurate NU8/NU7 activation heights; `release-audit.mjs` bans `"NU7 regtest mode"` and `"NU7 is now active"` across tarballs including `.sh` scripts.
+
+### Fixed
+- **Friendlier `-25` mempool conflict error** when consecutive sends attempt to spend unmined inputs, and fixed dashboard `handleSend` to forward `endpoint` and `preset` to `/api/fund`.
+- **Full-stack Zallet automine polling.** `dev.automineRegtest` now polls Zallet's `getwalletstatus` (`fully_synced_height` / `wallet_tip.height`) with a 45 s default timeout on `full`, replacing `getblockcount` (`-32601 Method not found`).
+
 ## [0.1.0-alpha.12] - 2026-12-19
 
 ### Added

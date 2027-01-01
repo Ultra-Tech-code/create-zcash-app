@@ -4,7 +4,7 @@
 
 `zcash-dev` is the developer harness, regtest orchestrator, and operational CLI for shielded Zcash applications.
 
-**CLI Version**: `0.1.0-alpha.12` (as of December 2026)
+**CLI Version**: `0.1.0-alpha.13` (as of December 2026)
 
 ## Overview of Commands
 
@@ -40,7 +40,7 @@ Get node & indexer status
 | :--- | :--- | :--- |
 | `-e, --endpoint <endpoint>` | Lightwalletd / Zaino gRPC endpoint | `127.0.0.1:39067` |
 | `-n, --network <network>` | Network (regtest \| testnet \| mainnet) | `regtest` |
-| `--nu7` | Deprecated opt-in to NU7 on regtest (NU7 is now active by default) | None |
+| `--nu7` | Opt out of NU8 and use NU7-only consensus rules on regtest | None |
 
 ---
 
@@ -81,6 +81,7 @@ Send ZEC or perform a transaction dry run
 | `--memo <memo>` | Optional memo for shielded recipient | None |
 | `--yes` | Broadcast the transaction (without --yes, runs in dry-run mode) | None |
 | `--mainnet` | Safety confirmation flag required when broadcasting on mainnet | None |
+| `--no-mine` | Skip automatic 1-block mining on regtest | None |
 | `-e, --endpoint <endpoint>` | Zaino / lightwalletd gRPC endpoint | None |
 
 ---
@@ -121,6 +122,7 @@ Fund a Unified Address on regtest
 | :--- | :--- | :--- |
 | `-e, --endpoint <endpoint>` | Lightwalletd / Zaino gRPC endpoint | None |
 | `--stack <stack>` | Regtest stack (lightwalletd \| zaino \| full) | None |
+| `--no-mine` | Skip automatic 1-block mining on regtest | None |
 
 ---
 

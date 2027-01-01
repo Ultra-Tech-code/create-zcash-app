@@ -32,6 +32,14 @@ The `@zcash-app/sdk` package provides client connections, wallet synchronization
 | :--- | :--- |
 | `prototype` | `ZcashClient`  |
 
+### `class ChainResetError`
+
+**Members & Methods**:
+
+| Member | Type / Description |
+| :--- | :--- |
+| `prototype` | `ChainResetError`  |
+
 ### `class InvalidAmountError`
 
 Thrown when `send()` receives an invalid, non-positive, non-integer, unsafe-integer, or out-of-range zatoshi amount.

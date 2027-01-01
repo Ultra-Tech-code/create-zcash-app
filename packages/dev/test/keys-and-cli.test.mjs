@@ -1309,7 +1309,7 @@ exit 0
     });
 
     assert.strictEqual(successRun.status, 0, `Expected 0, stderr: ${successRun.stderr}`);
-    assert.match(successRun.stdout, /Blocks mined\. NU7 is now active\./);
+    assert.match(successRun.stdout, /Initial blocks mined \(height 2;/);
     assert.strictEqual(fs.readFileSync(stateFile, 'utf8').trim(), '3');
 
     // 18b: Permanent failure -> prints last response body & last 20 lines of docker compose logs, exits 1
