@@ -36,8 +36,18 @@ describe('dev.automineRegtest timeout honesty', () => {
   it('returns confirmed=false with honest reason when Zallet never catches up on full stack', async () => {
     const mockFetch = async (url: any, init: any) => {
       const body = JSON.parse(init.body);
-      if (String(url).includes('8182')) {
-        return { ok: true, json: async () => ({ result: 114 }) } as any;
+      if (String(url).includes('8182') || body.method === 'getwalletstatus') {
+        return {
+          ok: true,
+          json: async () => ({
+            result: {
+              node_tip: { height: 115 },
+              wallet_tip: { height: 114 },
+              fully_synced_height: 114,
+              locked: false,
+            },
+          }),
+        } as any;
       }
       if (body.method === 'generate') {
         return { ok: true, json: async () => ({ result: ['00'.repeat(32)] }) } as any;

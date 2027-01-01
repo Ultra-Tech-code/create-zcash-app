@@ -278,7 +278,7 @@ export namespace dev {
       process.env.ZCASH_ZEBRA_RPC ||
       'http://127.0.0.1:39232'
     ).trim();
-    const timeoutMs = opts.timeoutMs ?? 15000;
+    const timeoutMs = opts.timeoutMs ?? (opts.stack === 'full' ? 45000 : 15000);
     const pollIntervalMs = opts.pollIntervalMs ?? 250;
     const fetchImpl = opts.fetchFn ?? fetch;
 
@@ -347,7 +347,7 @@ export namespace dev {
     let zalletCaughtUp = opts.stack !== 'full';
     if (opts.stack === 'full') {
       const zalletRpc = (process.env.ZALLET_RPC_URL || process.env.ZALLET_RPC || 'http://127.0.0.1:8182').trim();
-      const zalletDeadline = Date.now() + Math.min(timeoutMs, 10000);
+      const zalletDeadline = Date.now() + timeoutMs;
       while (Date.now() < zalletDeadline) {
         try {
           const zRes = await fetchImpl(zalletRpc, {
@@ -359,13 +359,16 @@ export namespace dev {
             body: JSON.stringify({
               jsonrpc: '2.0',
               id: 'regtest-automine-zallet',
-              method: 'getblockcount',
+              method: 'getwalletstatus',
               params: [],
             }),
           });
           if (zRes.ok) {
             const zJson: any = await zRes.json();
-            if (Number(zJson?.result ?? 0) >= minedHeight && minedHeight > 0) {
+            const syncedHeight = Number(
+              zJson?.result?.fully_synced_height ?? zJson?.result?.wallet_tip?.height ?? 0
+            );
+            if (syncedHeight >= minedHeight && minedHeight > 0) {
               zalletCaughtUp = true;
               break;
             }
