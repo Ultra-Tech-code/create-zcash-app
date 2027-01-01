@@ -197,14 +197,15 @@ export async function syncWallet(
     if (initialSummary.lastScannedHeight > tipHeight) {
       throw new ChainResetError(initialSummary.lastScannedHeight, tipHeight, 'chain tip shrank after regtest wipe');
     }
-    if (currentStart > targetEnd && initialSummary.lastScannedHeight >= 2 && typeof wallet.getTreeRootAtHeight === 'function') {
+    if (initialSummary.lastScannedHeight >= 2 && typeof wallet.getTreeRootAtHeight === 'function') {
       const walletRootBuf = wallet.getTreeRootAtHeight(initialSummary.lastScannedHeight);
       if (walletRootBuf) {
         const walletRootHex = walletRootBuf.toString('hex');
         try {
           totalRequests++;
           const remoteState = await client.getTreeState(initialSummary.lastScannedHeight);
-          if (remoteState.ironwoodTree && remoteState.ironwoodTree !== '000000') {
+          const heightMatches = !remoteState.height || Number(remoteState.height) === initialSummary.lastScannedHeight;
+          if (heightMatches && remoteState.ironwoodTree && remoteState.ironwoodTree !== '000000') {
             const remoteRootHex = decodeIronwoodFrontierRoot(remoteState.ironwoodTree);
             if (remoteRootHex && walletRootHex !== remoteRootHex) {
               throw new ChainResetError(
